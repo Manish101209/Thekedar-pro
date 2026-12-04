@@ -1,0 +1,1315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0f172a">
+  <title>Thekedar Khata Pro • Staff Attendance & Wage Passbook</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Dynamic PWA Manifest -->
+  <link rel="manifest" id="pwaManifest">
+
+  <!-- Razorpay Checkout SDK -->
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+
+  <!-- Firebase SDKs -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+  <style>
+    body { font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen pb-24">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-xl z-50 hidden whitespace-nowrap">
+    Saved!
+  </div>
+
+  <!-- Top App Header -->
+  <header class="bg-slate-900 text-white px-4 py-3 sticky top-0 z-30 shadow-md flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center font-extrabold text-sm shadow">
+        TK
+      </div>
+      <div>
+        <h1 class="text-sm font-extrabold tracking-tight" id="headerTitle">Thekedar Khata Pro</h1>
+        <p class="text-[10px] text-sky-300 font-semibold" id="headerSub">Staff Attendance & Wage Book</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button onclick="toggleLanguage()" id="langToggleBtn" class="bg-slate-800 border border-slate-700 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg text-amber-300">
+        EN / हिं
+      </button>
+      <button onclick="openAdminModal()" id="adminBtn" class="hidden bg-amber-500 text-slate-950 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg">
+        👑 Admin
+      </button>
+      <button onclick="logoutAll()" id="logoutBtn" class="hidden bg-slate-800 border border-slate-700 text-[11px] font-bold px-2.5 py-1.5 rounded-lg text-slate-300">
+        Exit
+      </button>
+    </div>
+  </header>
+
+  <!-- Direct PWA App Install Banner -->
+  <div id="installAppBanner" class="hidden bg-gradient-to-r from-indigo-600 to-sky-600 text-white px-4 py-2.5 flex items-center justify-between gap-2 shadow">
+    <div class="text-xs">
+      <div class="font-extrabold">📲 Download App on Phone</div>
+      <div class="text-[10px] text-sky-100">Save permanently on your home screen</div>
+    </div>
+    <button onclick="triggerAppInstall()" class="bg-white text-slate-900 font-extrabold text-xs px-3 py-1.5 rounded-lg shrink-0 shadow">
+      Install
+    </button>
+  </div>
+
+  <!-- ==================== 1. AUTH & STAFF PASSBOOK LOGIN SCREEN ==================== -->
+  <div id="authScreen" class="max-w-md mx-auto p-4 mt-4 space-y-4">
+    <div class="text-center space-y-1">
+      <h2 class="text-xl font-extrabold text-slate-900" data-i18n="welcomeTitle">Digital Haziri & Khata Book</h2>
+      <p class="text-xs text-slate-500" data-i18n="welcomeSub">For Plumbing, Civil, Electrical, POP, Tiles & All Contractors</p>
+      <span class="inline-block bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-extrabold px-3 py-1 rounded-full mt-1">
+        🎁 7-Day Free Trial • ₹149/Mo or ₹799/Yr
+      </span>
+    </div>
+
+    <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+      <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl">
+        <button onclick="switchLoginRole('contractor')" id="roleContractorBtn" class="py-2 text-xs font-extrabold rounded-lg bg-slate-900 text-white shadow-xs">
+          👷‍♂️ Thekedar Login
+        </button>
+        <button onclick="switchLoginRole('staff')" id="roleStaffBtn" class="py-2 text-xs font-extrabold rounded-lg text-slate-600">
+          📒 Staff Passbook
+        </button>
+      </div>
+
+      <!-- CONTRACTOR LOGIN / SIGNUP FORM -->
+      <div id="contractorAuthForm" class="space-y-3">
+        <div class="flex justify-center gap-4 text-xs font-bold border-b border-slate-100 pb-2">
+          <button onclick="setAuthMode('login')" id="modeLoginTab" class="text-sky-600 underline">Existing Login</button>
+          <button onclick="setAuthMode('signup')" id="modeSignupTab" class="text-slate-400">Create New Account</button>
+        </div>
+
+        <div id="signupExtraFields" class="hidden space-y-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">Business / Thekedar Name</label>
+            <input type="text" id="regCompany" placeholder="e.g. Verma Plumbing & Sanitary" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm font-semibold">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">Work Category</label>
+            <select id="regCategory" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm font-semibold">
+              <option value="Plumbing & Sanitary">Plumbing & Sanitary</option>
+              <option value="Civil & Mason">Civil & Construction</option>
+              <option value="Electrical Work">Electrical Contractor</option>
+              <option value="POP, False Ceiling & Paint">POP, Ceiling & Painting</option>
+              <option value="Tiles & Marble">Tiles, Granite & Marble</option>
+              <option value="Carpenter & Interior">Carpenter & Interior</option>
+              <option value="Fabrication & Welding">Fabrication & Welding</option>
+              <option value="General Labor Supplier">General Labor / Manpower</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold text-slate-500 mb-1">Email Address</label>
+          <input type="email" id="authEmail" placeholder="name@gmail.com" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm font-semibold">
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold text-slate-500 mb-1">Password</label>
+          <input type="password" id="authPass" placeholder="Min 6 characters" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm font-semibold">
+        </div>
+
+        <button onclick="submitContractorAuth()" id="btnContractorAuth" class="w-full bg-sky-600 active:bg-sky-700 text-white font-extrabold py-3 rounded-xl text-sm shadow">
+          Login to Dashboard
+        </button>
+      </div>
+
+      <!-- STAFF PASSBOOK PIN FORM -->
+      <div id="staffAuthForm" class="hidden space-y-3 text-center">
+        <p class="text-xs text-slate-500">Apne Thekedar se mila <b>Passbook Link</b> kholein ya <b>6-Digit PIN</b> dalein:</p>
+        <input type="tel" id="staffPinLoginInput" maxlength="6" placeholder="••••••" class="w-full text-center text-2xl tracking-[0.4em] font-extrabold bg-slate-50 border-2 border-slate-300 rounded-xl p-3">
+        <button onclick="loginStaffWithPin()" id="btnStaffPinLogin" class="w-full bg-emerald-600 text-white font-extrabold py-3 rounded-xl text-sm shadow">
+          Open My Passbook
+        </button>
+      </div>
+
+      <p id="authErrorMsg" class="text-xs text-red-600 font-bold text-center hidden"></p>
+    </div>
+  </div>
+
+  <!-- ==================== 2. CONTRACTOR PAYWALL (QR, GPAY, PHONEPE AUTO-UNLOCK) ==================== -->
+  <div id="paywallScreen" class="hidden max-w-md mx-auto p-4 mt-4">
+    <div class="bg-white border-2 border-amber-400 p-5 rounded-3xl shadow-xl text-center space-y-4">
+      <div class="w-12 h-12 mx-auto rounded-full bg-amber-100 text-amber-600 flex items-center justify-center text-2xl">⚡</div>
+      <h2 class="text-lg font-extrabold text-slate-900">Pro Plan Activate Karein</h2>
+      <p class="text-xs text-slate-600">Plan par click karein — QR Code, PhonePe, GPay aur Paytm se payment hote hi account <b>automatically unlock</b> ho jayega.</p>
+
+      <div class="grid grid-cols-2 gap-2.5 text-left">
+        <div class="border border-slate-200 bg-slate-50 p-3.5 rounded-2xl flex flex-col justify-between">
+          <div>
+            <div class="text-[11px] font-bold text-slate-500">Monthly Plan</div>
+            <div class="text-2xl font-extrabold text-slate-900 mt-1">₹149<span class="text-xs font-normal text-slate-500">/mo</span></div>
+            <div class="text-[10px] text-slate-500 mt-1">30 Days Full Access</div>
+          </div>
+          <button onclick="startRazorpayCheckout(149, 30)" class="mt-3 w-full bg-slate-900 active:bg-slate-800 text-white text-xs font-extrabold py-2.5 rounded-xl shadow">
+            Pay ₹149 (QR/UPI) →
+          </button>
+        </div>
+
+        <div class="border-2 border-emerald-500 bg-emerald-50/60 p-3.5 rounded-2xl relative flex flex-col justify-between">
+          <span class="absolute -top-2.5 right-2 bg-emerald-600 text-white text-[9px] font-extrabold px-2 py-0.5 rounded-full">SAVE 55%</span>
+          <div>
+            <div class="text-[11px] font-extrabold text-emerald-800">1 Year Pro</div>
+            <div class="text-2xl font-extrabold text-emerald-700 mt-1">₹799<span class="text-xs font-normal text-slate-600">/yr</span></div>
+            <div class="text-[10px] text-emerald-700 font-semibold mt-1">Only ₹66/month!</div>
+          </div>
+          <button onclick="startRazorpayCheckout(799, 365)" class="mt-3 w-full bg-emerald-600 active:bg-emerald-700 text-white text-xs font-extrabold py-2.5 rounded-xl shadow">
+            Pay ₹799 (QR/UPI) →
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-slate-50 border border-slate-200 py-2 px-3 rounded-xl flex items-center justify-center gap-3 text-[11px] font-extrabold text-slate-600">
+        <span>📱 Live QR Scan</span> • <span>PhonePe</span> • <span>GPay</span> • <span>Paytm</span>
+      </div>
+
+      <div class="pt-2 border-t border-slate-100 space-y-2">
+        <a id="waUpgradeHelp" href="#" target="_blank" class="inline-block text-xs text-emerald-700 font-extrabold underline">
+          💬 Need Help? Chat on WhatsApp
+        </a>
+        <div id="backToAppBox" class="hidden">
+          <button onclick="closePaywallToApp()" class="text-xs text-slate-500 underline">← Back to Dashboard</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 3. CONTRACTOR MAIN DASHBOARD ==================== -->
+  <div id="contractorApp" class="hidden max-w-lg mx-auto p-3.5 space-y-3.5">
+
+    <div id="planStatusBanner" class="bg-slate-900 text-white px-3.5 py-2 rounded-xl flex justify-between items-center text-xs">
+      <span id="planStatusText" class="font-bold text-emerald-400">● Active</span>
+      <button onclick="showPaywallManual()" id="upgradeTopBtn" class="bg-amber-400 text-slate-950 font-extrabold px-2.5 py-1 rounded-lg text-[10px]">
+        Upgrade Pro
+      </button>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2.5">
+      <div class="bg-rose-50 border border-rose-200 p-3 rounded-2xl">
+        <div class="text-[10px] font-extrabold uppercase text-rose-700" data-i18n="totalDue">Total Baaki (To Pay)</div>
+        <div class="text-xl font-black text-rose-800 mt-0.5" id="kpiPending">₹0</div>
+      </div>
+      <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-2xl">
+        <div class="text-[10px] font-extrabold uppercase text-emerald-700" data-i18n="totalAdv">Total Advance Given</div>
+        <div class="text-xl font-black text-emerald-800 mt-0.5" id="kpiAdvance">₹0</div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 bg-slate-200 p-1 rounded-xl">
+      <button onclick="switchMainTab('att')" id="tabAttBtn" class="py-2 text-xs font-extrabold rounded-lg bg-white text-sky-700 shadow-xs" data-i18n="tabHaziri">
+        📋 Daily Haziri
+      </button>
+      <button onclick="switchMainTab('chart')" id="tabChartBtn" class="py-2 text-xs font-extrabold rounded-lg text-slate-600" data-i18n="tabReport">
+        📊 Report & Charts
+      </button>
+    </div>
+
+    <!-- ==================== TAB A: DAILY ATTENDANCE & STAFF LIST ==================== -->
+    <div id="sectionAtt" class="space-y-3">
+      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs space-y-2.5">
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] font-extrabold text-slate-500 mb-1" data-i18n="attDateLbl">📅 Attendance Date</label>
+            <input type="date" id="attDate" onchange="onAttDateChange()" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2 text-xs font-extrabold">
+          </div>
+          <div>
+            <label class="block text-[10px] font-extrabold text-slate-500 mb-1" data-i18n="siteLbl">📍 Site / Location</label>
+            <input type="text" id="attSite" placeholder="e.g. RK Road Site" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2 text-xs font-bold">
+          </div>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="markAllPresent()" class="flex-1 bg-emerald-600 active:bg-emerald-700 text-white text-xs font-extrabold py-2.5 rounded-xl" data-i18n="markAllBtn">
+            ✅ Mark All Present (P)
+          </button>
+          <button onclick="openAddStaffBox()" class="bg-sky-600 active:bg-sky-700 text-white text-xs font-extrabold px-3.5 py-2.5 rounded-xl" data-i18n="addStaffBtn">
+            + Add Staff
+          </button>
+        </div>
+      </div>
+
+      <div id="batchSaveBanner" class="hidden bg-slate-900 text-white p-3 rounded-2xl flex items-center justify-between shadow-lg sticky top-14 z-20">
+        <div>
+          <div class="text-xs font-extrabold text-amber-400" id="unsavedCountText">0 Changes Unsaved</div>
+          <div class="text-[10px] text-slate-300">Tap Save to update khata</div>
+        </div>
+        <button onclick="saveBatchAttendance()" id="btnSaveBatch" class="bg-emerald-500 text-slate-950 font-extrabold text-xs px-4 py-2.5 rounded-xl">
+          💾 Save Haziri
+        </button>
+      </div>
+
+      <!-- ADD STAFF MODAL BOX -->
+      <div id="addStaffBox" class="hidden bg-sky-50 border-2 border-sky-300 p-4 rounded-2xl space-y-2.5">
+        <div class="flex justify-between items-center">
+          <h3 class="text-sm font-extrabold text-sky-900">+ Add New Worker / Mistri</h3>
+          <button onclick="closeAllPanels()" class="text-xs font-bold bg-sky-200 text-sky-900 px-2 py-1 rounded-lg">✕</button>
+        </div>
+        <input type="text" id="newStName" placeholder="Worker Name (e.g. Raju Mistri)" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-sm font-bold">
+        <div class="grid grid-cols-2 gap-2">
+          <input type="tel" id="newStPhone" placeholder="Mobile Number" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-semibold">
+          <input type="number" id="newStRate" inputmode="numeric" placeholder="Daily Rate (₹)" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-extrabold">
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <select id="newStInitType" onchange="toggleInitInput()" class="bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-bold">
+            <option value="NONE">Old Balance: ₹0</option>
+            <option value="DUE">🔴 Old Baaki (To Pay)</option>
+            <option value="ADVANCE">🟢 Old Advance (Given)</option>
+          </select>
+          <input type="number" id="newStInitAmt" placeholder="Old Amount (₹)" class="hidden bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-extrabold">
+        </div>
+        <button onclick="createNewStaff()" id="btnCreateStaff" class="w-full bg-sky-600 text-white font-extrabold py-2.5 rounded-xl text-xs">
+          Save Worker
+        </button>
+      </div>
+
+      <!-- PAYMENT MODAL BOX -->
+      <div id="payBox" class="hidden bg-emerald-50 border-2 border-emerald-400 p-4 rounded-2xl space-y-2.5">
+        <div class="flex justify-between items-center">
+          <h3 class="text-sm font-extrabold text-emerald-900" id="payBoxTitle">💸 Give Payment / Khuraki</h3>
+          <button onclick="closeAllPanels()" class="text-xs font-bold bg-emerald-200 text-emerald-900 px-2 py-1 rounded-lg">✕</button>
+        </div>
+        <input type="hidden" id="payStaffId">
+        <div class="grid grid-cols-2 gap-2">
+          <input type="date" id="payDate" class="bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-bold">
+          <input type="number" id="payAmount" inputmode="numeric" placeholder="Amount (₹)" class="bg-white border border-slate-300 rounded-xl p-2.5 text-sm font-extrabold">
+        </div>
+        <input type="text" id="payNote" placeholder="Note (e.g. Hafta, Khuraki, UPI)" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs">
+        <button onclick="savePaymentEntry()" id="btnSavePay" class="w-full bg-emerald-600 text-white font-extrabold py-2.5 rounded-xl text-xs">
+          Save Payment
+        </button>
+      </div>
+
+      <!-- WORKER KHATA & WHATSAPP SLIP PANEL -->
+      <div id="detailPanel" class="hidden bg-white border-2 border-sky-600 p-4 rounded-2xl shadow-xl space-y-3">
+        <div class="flex justify-between items-start border-b border-slate-100 pb-2.5">
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900" id="detName">Worker Name</h3>
+            <p class="text-[11px] text-slate-500" id="detSub">Rate & PIN</p>
+          </div>
+          <button onclick="closeAllPanels()" class="bg-rose-100 text-rose-700 text-xs font-extrabold px-2.5 py-1 rounded-lg">Close ✕</button>
+        </div>
+
+        <div class="grid grid-cols-4 gap-1.5 text-center" id="detStatsGrid"></div>
+
+        <div class="bg-sky-50 border border-sky-200 p-2.5 rounded-xl space-y-2">
+          <div class="flex justify-between items-center">
+            <span class="text-[11px] font-extrabold text-sky-900">📅 Report Period:</span>
+            <select id="detMonthSelect" onchange="renderWorkerKhata()" class="bg-white border border-sky-300 text-xs font-extrabold text-sky-800 rounded-lg px-2 py-1"></select>
+          </div>
+          <div id="detLedgerSummary" class="text-xs space-y-1 bg-white p-2.5 rounded-lg border border-sky-100"></div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="sendWhatsAppHisabSlip()" class="bg-emerald-600 text-white font-extrabold text-[11px] py-2.5 px-2 rounded-xl flex items-center justify-center gap-1 shadow-xs">
+            📲 WhatsApp Hisab Slip
+          </button>
+          <button onclick="copyStaffMagicLink()" class="bg-indigo-600 text-white font-extrabold text-[11px] py-2.5 px-2 rounded-xl flex items-center justify-center gap-1 shadow-xs">
+            🔗 Copy Passbook Link
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl">
+          <button onclick="switchDetSub('att')" id="detSubAttBtn" class="py-1.5 text-xs font-extrabold rounded-lg bg-white text-sky-700">📅 Haziri List</button>
+          <button onclick="switchDetSub('pay')" id="detSubPayBtn" class="py-1.5 text-xs font-extrabold rounded-lg text-slate-600">💰 Payments</button>
+        </div>
+
+        <div id="detAttList" class="max-h-48 overflow-y-auto space-y-1.5"></div>
+        <div id="detPayList" class="hidden max-h-48 overflow-y-auto space-y-1.5"></div>
+
+        <div class="bg-amber-50 border border-amber-200 p-3 rounded-xl space-y-2">
+          <div class="text-[11px] font-extrabold text-amber-900">✏️ Edit Worker Rate / Status</div>
+          <div class="grid grid-cols-3 gap-2">
+            <input type="text" id="editName" class="bg-white border border-slate-300 rounded-lg p-2 text-xs font-bold" placeholder="Name">
+            <input type="number" id="editRate" class="bg-white border border-slate-300 rounded-lg p-2 text-xs font-extrabold" placeholder="Rate">
+            <select id="editStatus" class="bg-white border border-slate-300 rounded-lg p-2 text-xs font-bold">
+              <option value="ACTIVE">🟢 Active</option>
+              <option value="INACTIVE">⚪ Left</option>
+            </select>
+          </div>
+          <button onclick="saveWorkerEdit()" class="w-full bg-amber-600 text-white font-extrabold py-2 rounded-lg text-xs">Update Worker</button>
+        </div>
+      </div>
+
+      <div class="flex gap-2 items-center">
+        <input type="text" id="searchStaffInput" oninput="renderStaffCards()" placeholder="🔍 Search worker name..." class="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold">
+        <label class="text-[11px] font-bold text-slate-600 flex items-center gap-1 bg-white border border-slate-200 px-2.5 py-2 rounded-xl shrink-0">
+          <input type="checkbox" id="showInactiveChk" onchange="renderStaffCards()"> Left
+        </label>
+      </div>
+
+      <div id="staffCardsContainer" class="space-y-2.5"></div>
+    </div>
+
+    <!-- ==================== TAB B: REPORT & VISUAL CHARTS ==================== -->
+    <div id="sectionChart" class="hidden space-y-3.5">
+      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2.5">
+        <div class="flex justify-between items-center">
+          <span class="text-xs font-extrabold text-slate-800">📅 Date Summary</span>
+          <input type="date" id="reportDateInput" onchange="renderAnalytics()" class="bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-xs font-extrabold text-sky-700">
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="bg-emerald-50 border border-emerald-200 p-2 rounded-xl">
+            <div class="text-[10px] font-bold text-emerald-700">Full (P)</div>
+            <div class="text-lg font-black text-emerald-700" id="repFullCount">0</div>
+          </div>
+          <div class="bg-amber-50 border border-amber-200 p-2 rounded-xl">
+            <div class="text-[10px] font-bold text-amber-700">Half (½)</div>
+            <div class="text-lg font-black text-amber-700" id="repHalfCount">0</div>
+          </div>
+          <div class="bg-rose-50 border border-rose-200 p-2 rounded-xl">
+            <div class="text-[10px] font-bold text-rose-700">Absent (A)</div>
+            <div class="text-lg font-black text-rose-700" id="repAbsCount">0</div>
+          </div>
+        </div>
+        <div id="repChipsBox" class="flex flex-wrap gap-1.5 pt-1"></div>
+      </div>
+
+      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2.5">
+        <div class="flex justify-between items-center">
+          <span class="text-xs font-extrabold text-slate-800">👷 Monthly Haziri Ranking</span>
+          <select id="chartMonthSelect" onchange="renderAnalytics()" class="bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-xs font-extrabold text-sky-700"></select>
+        </div>
+        <div id="attRankingBars" class="space-y-2"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ==================== 4. STAFF PASSBOOK VIEW (ZERO MONEY / NO PAYWALL) ==================== -->
+  <div id="staffPassbookApp" class="hidden max-w-md mx-auto p-4 space-y-3.5">
+    
+    <div class="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white p-4 rounded-2xl shadow-lg text-center space-y-1">
+      <div class="text-[10px] uppercase tracking-wider text-sky-300 font-bold" id="pbCompanyName">Contractor Passbook</div>
+      <h2 class="text-xl font-extrabold" id="pbWorkerName">Worker Name</h2>
+      <p class="text-xs text-slate-300" id="pbWorkerRate">Daily Rate: ₹0</p>
+      <div class="inline-block bg-white/10 text-amber-300 text-[11px] font-bold px-3 py-1 rounded-full mt-1">
+        PIN Saved on Device ✓
+      </div>
+    </div>
+
+    <div id="pbBalanceCard" class="p-4 rounded-2xl border text-center">
+      <div class="text-xs font-extrabold uppercase" id="pbBalanceLabel">Total Balance</div>
+      <div class="text-3xl font-black mt-1" id="pbBalanceValue">₹0</div>
+    </div>
+
+    <div class="bg-white p-3 rounded-xl border border-slate-200 flex justify-between items-center">
+      <span class="text-xs font-extrabold text-slate-700">📅 Select Month:</span>
+      <select id="pbMonthSelect" onchange="renderStaffPassbookDetails()" class="bg-sky-50 border border-sky-200 text-sky-800 text-xs font-extrabold rounded-lg px-2.5 py-1.5"></select>
+    </div>
+
+    <div class="bg-white p-3.5 rounded-2xl border border-slate-200 grid grid-cols-3 gap-2 text-center">
+      <div>
+        <div class="text-[10px] font-bold text-slate-500">Haziri Days</div>
+        <div class="text-base font-black text-slate-900" id="pbMonthDays">0</div>
+      </div>
+      <div>
+        <div class="text-[10px] font-bold text-slate-500">Earned</div>
+        <div class="text-base font-black text-emerald-600" id="pbMonthEarned">₹0</div>
+      </div>
+      <div>
+        <div class="text-[10px] font-bold text-slate-500">Paid / Adv</div>
+        <div class="text-base font-black text-sky-600" id="pbMonthPaid">₹0</div>
+      </div>
+    </div>
+
+    <div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2">
+      <h3 class="text-xs font-extrabold text-slate-700">💰 Payment / Khuraki Received</h3>
+      <div id="pbPayHistory" class="space-y-1.5"></div>
+    </div>
+
+    <div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2">
+      <h3 class="text-xs font-extrabold text-slate-700">📅 Daily Attendance Record</h3>
+      <div id="pbAttHistory" class="space-y-1.5"></div>
+    </div>
+
+  </div>
+
+  <!-- ==================== 5. ADMIN PANEL MODAL ==================== -->
+  <div id="adminModal" class="hidden fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-4 space-y-3 max-h-[85vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b border-slate-200 pb-2">
+        <h3 class="text-sm font-extrabold text-slate-900">👑 Admin: Manage Contractors</h3>
+        <button onclick="document.getElementById('adminModal').classList.add('hidden')" class="text-slate-500 font-bold">✕</button>
+      </div>
+      <div id="adminUsersContainer" class="space-y-2 text-xs">Loading...</div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CONFIGURATION
+    // =========================================================================
+    const ADMIN_EMAIL = "officialmanish730@gmail.com";
+    const ADMIN_WHATSAPP = "919876543210"; // Apna WhatsApp number 91 ke saath dalein
+    const RAZORPAY_KEY_ID = "YOUR_RAZORPAY_KEY_ID"; // Razorpay Dashboard -> Settings -> API Keys se Key ID yahan dalein
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCPuuyezUGDdRHY7VVESU_hcbJyH3iq2zs",
+      authDomain: "thekedar-khata-pro.firebaseapp.com",
+      projectId: "thekedar-khata-pro",
+      storageBucket: "thekedar-khata-pro.firebasestorage.app",
+      messagingSenderId: "140912916219",
+      appId: "1:140912916219:web:70e10cc3b420b97831a25e",
+      measurementId: "G-72WQNK25FX"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+
+    // ==================== RAZORPAY IN-APP CHECKOUT ====================
+    function startRazorpayCheckout(amountINR, addDays) {
+      if (!CURRENT_USER) return alert('Please login first.');
+      if (!RAZORPAY_KEY_ID || RAZORPAY_KEY_ID === 'YOUR_RAZORPAY_KEY_ID') {
+        return alert('Please paste your Razorpay Key ID in index.html first.');
+      }
+
+      const planLabel = addDays === 365 ? '1 Year Pro Plan (₹799)' : '1 Month Pro Plan (₹149)';
+
+      const options = {
+        key: RAZORPAY_KEY_ID,
+        amount: amountINR * 100,
+        currency: "INR",
+        name: "Thekedar Khata Pro",
+        description: planLabel,
+        image: "https://cdn-icons-png.flaticon.com/512/3135/3135715.png",
+        prefill: {
+          name: CONTRACTOR_PROFILE?.company || "Contractor",
+          email: CURRENT_USER.email
+        },
+        theme: { color: "#059669" },
+        handler: async function (response) {
+          try {
+            const baseTime = Math.max(Date.now(), CONTRACTOR_PROFILE?.validUntil || 0);
+            const newExpiry = baseTime + (addDays * 86400000);
+
+            await db.collection('contractors').doc(CURRENT_USER.uid).update({
+              validUntil: newExpiry,
+              plan: 'rzp_' + amountINR,
+              lastPaymentId: response.razorpay_payment_id,
+              lastPaidAt: Date.now()
+            });
+
+            showToast(`🎉 Payment Done! ${addDays} Days Activated!`);
+            setTimeout(() => location.reload(), 1200);
+          } catch (err) {
+            alert('Payment received (ID: ' + response.razorpay_payment_id + '). Refreshing app...');
+            location.reload();
+          }
+        }
+      };
+
+      const rzp = new Razorpay(options);
+      rzp.on('payment.failed', function (resp) {
+        alert('Payment Failed: ' + resp.error.description);
+      });
+      rzp.open();
+    }
+
+    // ==================== PWA MANIFEST & INSTALL PROMPT ====================
+    let deferredInstallPrompt = null;
+    function setupDynamicManifest() {
+      const manifest = {
+        name: "Thekedar Khata Pro",
+        short_name: "Khata Pro",
+        start_url: window.location.href,
+        display: "standalone",
+        background_color: "#0f172a",
+        theme_color: "#0f172a",
+        icons: [{
+          src: "https://cdn-icons-png.flaticon.com/512/3135/3135715.png",
+          sizes: "512x512",
+          type: "image/png"
+        }]
+      };
+      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+      document.getElementById('pwaManifest').setAttribute('href', URL.createObjectURL(blob));
+    }
+    setupDynamicManifest();
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      document.getElementById('installAppBanner').classList.remove('hidden');
+    });
+
+    async function triggerAppInstall() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        document.getElementById('installAppBanner').classList.add('hidden');
+      } else {
+        alert('App install karne ke liye browser ke top-right mein ⋮ (3 dots) dabakar "Install app" ya "Add to Home Screen" par click karein.');
+      }
+    }
+
+    // ==================== LANGUAGE DICTIONARY ====================
+    let CURR_LANG = localStorage.getItem('TK_LANG') || 'en';
+    const I18N = {
+      en: {
+        welcomeTitle: "Digital Haziri & Khata Book",
+        welcomeSub: "For Plumbing, Civil, Electrical, POP, Tiles & All Contractors",
+        totalDue: "Total Baaki (To Pay)",
+        totalAdv: "Total Advance Given",
+        tabHaziri: "📋 Daily Haziri",
+        tabReport: "📊 Report & Charts",
+        attDateLbl: "📅 Attendance Date",
+        siteLbl: "📍 Site / Location",
+        markAllBtn: "✅ Mark All Present (P)",
+        addStaffBtn: "+ Add Staff"
+      },
+      hi: {
+        welcomeTitle: "डिजिटल हाज़िरी और खाता बुक",
+        welcomeSub: "प्लंबिंग, सिविल, बिजली, POP, टाइल्स — सभी ठेकेदारों के लिए",
+        totalDue: "कुल देना है (बाकी)",
+        totalAdv: "कुल एडवांस दिया",
+        tabHaziri: "📋 रोज़ की हाज़िरी",
+        tabReport: "📊 रिपोर्ट / चार्ट",
+        attDateLbl: "📅 हाज़िरी तारीख",
+        siteLbl: "📍 साइट / जगह",
+        markAllBtn: "✅ सबको हाज़िर करें (P)",
+        addStaffBtn: "+ नया स्टाफ"
+      }
+    };
+
+    function toggleLanguage() {
+      CURR_LANG = CURR_LANG === 'en' ? 'hi' : 'en';
+      localStorage.setItem('TK_LANG', CURR_LANG);
+      applyLanguage();
+    }
+
+    function applyLanguage() {
+      const dict = I18N[CURR_LANG];
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (dict[key]) el.innerText = dict[key];
+      });
+    }
+    applyLanguage();
+
+    // ==================== GLOBAL STATE ====================
+    let CURRENT_USER = null;
+    let CONTRACTOR_PROFILE = null;
+    let STAFF_LIST = [];
+    let PENDING_ATT = {};
+    let ACTIVE_DETAIL_STAFF_ID = null;
+    let PASSBOOK_STAFF_DATA = null;
+    let PASSBOOK_CONTRACTOR_NAME = "";
+    let AUTH_MODE = 'login';
+
+    function getTodayISO() {
+      const now = new Date();
+      const ist = new Date(now.getTime() + (5.5 * 3600000) + (now.getTimezoneOffset() * 60000));
+      return ist.toISOString().split('T')[0];
+    }
+
+    function formatDMY(iso) {
+      if (!iso) return '';
+      const p = iso.split('-');
+      return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : iso;
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.innerText = msg;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 2400);
+    }
+
+    // ==================== STARTUP & MAGIC LINK AUTO-LOGIN ====================
+    window.addEventListener('DOMContentLoaded', async () => {
+      const today = getTodayISO();
+      document.getElementById('attDate').value = today;
+      document.getElementById('payDate').value = today;
+      document.getElementById('reportDateInput').value = today;
+
+      const params = new URLSearchParams(window.location.search);
+      const magicToken = params.get('staff');
+      const savedStaffToken = localStorage.getItem('TK_SAVED_STAFF_TOKEN');
+
+      if (magicToken) {
+        localStorage.setItem('TK_SAVED_STAFF_TOKEN', magicToken);
+        await openMagicStaffPassbook(magicToken);
+        return;
+      } else if (savedStaffToken) {
+        await openMagicStaffPassbook(savedStaffToken);
+        return;
+      }
+    });
+
+    function switchLoginRole(role) {
+      document.getElementById('authErrorMsg').classList.add('hidden');
+      if (role === 'contractor') {
+        document.getElementById('roleContractorBtn').className = 'py-2 text-xs font-extrabold rounded-lg bg-slate-900 text-white shadow-xs';
+        document.getElementById('roleStaffBtn').className = 'py-2 text-xs font-extrabold rounded-lg text-slate-600';
+        document.getElementById('contractorAuthForm').classList.remove('hidden');
+        document.getElementById('staffAuthForm').classList.add('hidden');
+      } else {
+        document.getElementById('roleStaffBtn').className = 'py-2 text-xs font-extrabold rounded-lg bg-emerald-600 text-white shadow-xs';
+        document.getElementById('roleContractorBtn').className = 'py-2 text-xs font-extrabold rounded-lg text-slate-600';
+        document.getElementById('staffAuthForm').classList.remove('hidden');
+        document.getElementById('contractorAuthForm').classList.add('hidden');
+      }
+    }
+
+    function setAuthMode(mode) {
+      AUTH_MODE = mode;
+      if (mode === 'signup') {
+        document.getElementById('signupExtraFields').classList.remove('hidden');
+        document.getElementById('modeSignupTab').className = 'text-sky-600 underline';
+        document.getElementById('modeLoginTab').className = 'text-slate-400';
+        document.getElementById('btnContractorAuth').innerText = 'Start 7-Day Free Trial →';
+      } else {
+        document.getElementById('signupExtraFields').classList.add('hidden');
+        document.getElementById('modeLoginTab').className = 'text-sky-600 underline';
+        document.getElementById('modeSignupTab').className = 'text-slate-400';
+        document.getElementById('btnContractorAuth').innerText = 'Login to Dashboard';
+      }
+    }
+
+    async function submitContractorAuth() {
+      const email = document.getElementById('authEmail').value.trim();
+      const pass = document.getElementById('authPass').value.trim();
+      const company = document.getElementById('regCompany').value.trim() || 'My Contracting Works';
+      const category = document.getElementById('regCategory').value;
+      const errEl = document.getElementById('authErrorMsg');
+      errEl.classList.add('hidden');
+
+      if (!email || pass.length < 6) {
+        errEl.innerText = 'Enter valid email and 6+ character password.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      try {
+        if (AUTH_MODE === 'signup') {
+          const cred = await auth.createUserWithEmailAndPassword(email, pass);
+          const trialEnd = Date.now() + (7 * 86400000);
+          await db.collection('contractors').doc(cred.user.uid).set({
+            email, company, category, createdAt: Date.now(), validUntil: trialEnd, plan: 'trial'
+          });
+        } else {
+          await auth.signInWithEmailAndPassword(email, pass);
+        }
+      } catch (e) {
+        errEl.innerText = e.message;
+        errEl.classList.remove('hidden');
+      }
+    }
+
+    auth.onAuthStateChanged(async (user) => {
+      if (!user) return;
+      localStorage.removeItem('TK_SAVED_STAFF_TOKEN');
+      CURRENT_USER = user;
+
+      const doc = await db.collection('contractors').doc(user.uid).get();
+      if (!doc.exists) {
+        CONTRACTOR_PROFILE = { email: user.email, company: 'My Business', validUntil: Date.now() + (7 * 86400000), plan: 'trial' };
+        await db.collection('contractors').doc(user.uid).set(CONTRACTOR_PROFILE);
+      } else {
+        CONTRACTOR_PROFILE = doc.data();
+      }
+
+      const isAdmin = user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+      const daysLeft = Math.ceil((CONTRACTOR_PROFILE.validUntil - Date.now()) / 86400000);
+
+      document.getElementById('logoutBtn').classList.remove('hidden');
+      document.getElementById('headerTitle').innerText = CONTRACTOR_PROFILE.company;
+      document.getElementById('headerSub').innerText = CONTRACTOR_PROFILE.category || 'Contractor Khata';
+
+      const msg = encodeURIComponent(`Hi, I need help with Thekedar Khata Pro. My email is: ${user.email}`);
+      document.getElementById('waUpgradeHelp').href = `https://wa.me/${ADMIN_WHATSAPP}?text=${msg}`;
+
+      if (!isAdmin && daysLeft <= 0) {
+        document.getElementById('authScreen').classList.add('hidden');
+        document.getElementById('contractorApp').classList.add('hidden');
+        document.getElementById('paywallScreen').classList.remove('hidden');
+        document.getElementById('backToAppBox').classList.add('hidden');
+        return;
+      }
+
+      document.getElementById('authScreen').classList.add('hidden');
+      document.getElementById('paywallScreen').classList.add('hidden');
+      document.getElementById('contractorApp').classList.remove('hidden');
+
+      if (isAdmin) {
+        document.getElementById('adminBtn').classList.remove('hidden');
+        document.getElementById('planStatusText').innerText = '👑 Admin Master Account';
+        document.getElementById('upgradeTopBtn').classList.add('hidden');
+      } else {
+        document.getElementById('planStatusText').innerText = `● Active (${daysLeft} Days Left)`;
+      }
+
+      loadContractorStaff();
+    });
+
+    function showPaywallManual() {
+      document.getElementById('contractorApp').classList.add('hidden');
+      document.getElementById('paywallScreen').classList.remove('hidden');
+      document.getElementById('backToAppBox').classList.remove('hidden');
+    }
+
+    function closePaywallToApp() {
+      document.getElementById('paywallScreen').classList.add('hidden');
+      document.getElementById('contractorApp').classList.remove('hidden');
+    }
+
+    function logoutAll() {
+      localStorage.removeItem('TK_SAVED_STAFF_TOKEN');
+      if (CURRENT_USER) auth.signOut();
+      window.location.href = window.location.href.split('?')[0];
+    }
+
+    // ==================== LOAD & CALCULATE CONTRACTOR STAFF ====================
+    async function loadContractorStaff() {
+      const snap = await db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').get();
+      STAFF_LIST = snap.docs.map(d => recomputeStaffStats({ id: d.id, ...d.data() }));
+      renderStaffCards();
+    }
+
+    function recomputeStaffStats(s) {
+      const attMap = s.attMap || {};
+      const payments = s.payments || [];
+      const openingBal = Number(s.openingBal) || 0;
+      let presentDays = 0;
+      let totalEarned = 0;
+
+      Object.values(attMap).forEach(rec => {
+        const r = Number(rec.rate) || Number(s.rate) || 0;
+        if (rec.status === 'P') { presentDays += 1; totalEarned += r; }
+        else if (rec.status === 'H') { presentDays += 0.5; totalEarned += Math.round(r * 0.5); }
+      });
+
+      const totalPaid = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+      const balance = openingBal + totalEarned - totalPaid;
+
+      return { ...s, attMap, payments, openingBal, presentDays, totalEarned, totalPaid, balance };
+    }
+
+    function switchMainTab(tab) {
+      if (tab === 'att') {
+        document.getElementById('tabAttBtn').className = 'py-2 text-xs font-extrabold rounded-lg bg-white text-sky-700 shadow-xs';
+        document.getElementById('tabChartBtn').className = 'py-2 text-xs font-extrabold rounded-lg text-slate-600';
+        document.getElementById('sectionAtt').classList.remove('hidden');
+        document.getElementById('sectionChart').classList.add('hidden');
+      } else {
+        document.getElementById('tabChartBtn').className = 'py-2 text-xs font-extrabold rounded-lg bg-white text-sky-700 shadow-xs';
+        document.getElementById('tabAttBtn').className = 'py-2 text-xs font-extrabold rounded-lg text-slate-600';
+        document.getElementById('sectionChart').classList.remove('hidden');
+        document.getElementById('sectionAtt').classList.add('hidden');
+        initCharts();
+      }
+    }
+
+    function closeAllPanels() {
+      document.getElementById('addStaffBox').classList.add('hidden');
+      document.getElementById('payBox').classList.add('hidden');
+      document.getElementById('detailPanel').classList.add('hidden');
+    }
+
+    function toggleInitInput() {
+      const val = document.getElementById('newStInitType').value;
+      document.getElementById('newStInitAmt').classList.toggle('hidden', val === 'NONE');
+    }
+
+    function openAddStaffBox() {
+      closeAllPanels();
+      document.getElementById('addStaffBox').classList.remove('hidden');
+    }
+
+    async function createNewStaff() {
+      const name = document.getElementById('newStName').value.trim();
+      const phone = document.getElementById('newStPhone').value.trim();
+      const rate = Number(document.getElementById('newStRate').value);
+      const initType = document.getElementById('newStInitType').value;
+      const initAmt = Number(document.getElementById('newStInitAmt').value) || 0;
+
+      if (!name || rate <= 0) return showToast('⚠️ Name and Rate required!');
+
+      let openingBal = 0;
+      if (initType === 'DUE') openingBal = initAmt;
+      else if (initType === 'ADVANCE') openingBal = -initAmt;
+
+      const pin = String(Math.floor(100000 + Math.random() * 900000));
+      const newDoc = {
+        name, phone, rate, pin, openingBal,
+        activeStatus: 'ACTIVE', attMap: {}, payments: [], createdAt: Date.now()
+      };
+
+      const ref = await db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').add(newDoc);
+      await db.collection('pin_index').doc(pin).set({ contractorUid: CURRENT_USER.uid, staffId: ref.id });
+
+      STAFF_LIST.push(recomputeStaffStats({ id: ref.id, ...newDoc }));
+      document.getElementById('newStName').value = '';
+      document.getElementById('newStPhone').value = '';
+      document.getElementById('newStRate').value = '';
+      document.getElementById('newStInitAmt').value = '';
+      closeAllPanels();
+      renderStaffCards();
+      showToast('✅ Staff Added!');
+    }
+
+    // ==================== ATTENDANCE (P / ½ / A) & BATCH SAVE ====================
+    function onAttDateChange() {
+      PENDING_ATT = {};
+      updateBatchBanner();
+      renderStaffCards();
+    }
+
+    function toggleAttendanceLocal(staffId, status) {
+      const date = document.getElementById('attDate').value;
+      const site = document.getElementById('attSite').value.trim();
+      const idx = STAFF_LIST.findIndex(s => s.id === staffId);
+      if (idx === -1) return;
+
+      const s = STAFF_LIST[idx];
+      s.attMap[date] = { status, rate: s.rate, site };
+      STAFF_LIST[idx] = recomputeStaffStats(s);
+      PENDING_ATT[staffId] = true;
+
+      updateBatchBanner();
+      renderStaffCards();
+    }
+
+    function markAllPresent() {
+      STAFF_LIST.forEach(s => {
+        if (s.activeStatus !== 'INACTIVE') toggleAttendanceLocal(s.id, 'P');
+      });
+      showToast('All Marked P • Tap Save Haziri');
+    }
+
+    function updateBatchBanner() {
+      const count = Object.keys(PENDING_ATT).length;
+      const banner = document.getElementById('batchSaveBanner');
+      if (count > 0) {
+        banner.classList.remove('hidden');
+        document.getElementById('unsavedCountText').innerText = `${count} Staff Haziri Unsaved`;
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
+
+    async function saveBatchAttendance() {
+      const ids = Object.keys(PENDING_ATT);
+      if (!ids.length) return;
+      const btn = document.getElementById('btnSaveBatch');
+      btn.innerText = 'Saving...'; btn.disabled = true;
+
+      const batch = db.batch();
+      ids.forEach(id => {
+        const s = STAFF_LIST.find(x => x.id === id);
+        if (s) {
+          const ref = db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').doc(id);
+          batch.update(ref, { attMap: s.attMap });
+        }
+      });
+
+      await batch.commit();
+      PENDING_ATT = {};
+      btn.innerText = '💾 Save Haziri'; btn.disabled = false;
+      updateBatchBanner();
+      renderStaffCards();
+      showToast('✅ Haziri Saved!');
+    }
+
+    function renderStaffCards() {
+      const selDate = document.getElementById('attDate').value;
+      const query = document.getElementById('searchStaffInput').value.toLowerCase().trim();
+      const showLeft = document.getElementById('showInactiveChk').checked;
+
+      let totDue = 0, totAdv = 0;
+      STAFF_LIST.forEach(s => {
+        if (s.balance > 0) totDue += s.balance;
+        if (s.balance < 0) totAdv += Math.abs(s.balance);
+      });
+      document.getElementById('kpiPending').innerText = '₹' + totDue;
+      document.getElementById('kpiAdvance').innerText = '₹' + totAdv;
+
+      const filtered = STAFF_LIST.filter(s => {
+        const okStatus = showLeft || s.activeStatus !== 'INACTIVE';
+        const okName = !query || s.name.toLowerCase().includes(query);
+        return okStatus && okName;
+      });
+
+      const container = document.getElementById('staffCardsContainer');
+      if (!filtered.length) {
+        container.innerHTML = `<div class="bg-white p-6 rounded-2xl text-center text-xs text-slate-400 border border-slate-200">No staff found. Tap "+ Add Staff" above.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(s => {
+        const rec = s.attMap[selDate] || {};
+        const st = rec.status || '';
+        const balBadge = s.balance > 0
+          ? `<span class="bg-rose-100 text-rose-700 text-[11px] font-extrabold px-2.5 py-1 rounded-lg">Baaki: ₹${s.balance}</span>`
+          : s.balance < 0
+            ? `<span class="bg-emerald-100 text-emerald-700 text-[11px] font-extrabold px-2.5 py-1 rounded-lg">Adv: ₹${Math.abs(s.balance)}</span>`
+            : `<span class="bg-slate-100 text-slate-600 text-[11px] font-bold px-2.5 py-1 rounded-lg">₹0</span>`;
+
+        return `
+          <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs space-y-2.5">
+            <div class="flex justify-between items-center gap-2">
+              <div onclick="openWorkerDetail('${s.id}')" class="flex-1 cursor-pointer">
+                <div class="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                  ${s.name}
+                  ${PENDING_ATT[s.id] ? '<span class="w-2 h-2 rounded-full bg-amber-500"></span>' : ''}
+                </div>
+                <div class="text-[11px] text-slate-500">Rate: <b>₹${s.rate}</b> • Days: <b>${s.presentDays}</b></div>
+                ${rec.site ? `<span class="inline-block mt-1 bg-indigo-50 text-indigo-700 text-[10px] font-bold px-2 py-0.5 rounded">📍 ${rec.site}</span>` : ''}
+              </div>
+
+              <div class="flex gap-1.5 shrink-0">
+                <button onclick="toggleAttendanceLocal('${s.id}', 'P')" class="w-10 h-10 rounded-xl font-black text-xs border ${st === 'P' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 text-slate-600 border-slate-300'}">P</button>
+                <button onclick="toggleAttendanceLocal('${s.id}', 'H')" class="w-10 h-10 rounded-xl font-black text-xs border ${st === 'H' ? 'bg-amber-500 text-white border-amber-500' : 'bg-slate-50 text-slate-600 border-slate-300'}">½</button>
+                <button onclick="toggleAttendanceLocal('${s.id}', 'A')" class="w-10 h-10 rounded-xl font-black text-xs border ${st === 'A' ? 'bg-rose-600 text-white border-rose-600' : 'bg-slate-50 text-slate-600 border-slate-300'}">A</button>
+              </div>
+            </div>
+
+            <div class="flex justify-between items-center pt-2 border-t border-slate-100">
+              <div onclick="openWorkerDetail('${s.id}')" class="cursor-pointer">${balBadge}</div>
+              <div class="flex gap-1.5">
+                <button onclick="openWorkerDetail('${s.id}')" class="bg-slate-100 text-slate-700 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg">Khata / Slip</button>
+                <button onclick="openPaymentBox('${s.id}')" class="bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg">+ ₹ Pay</button>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    // ==================== PAYMENTS ====================
+    function openPaymentBox(staffId) {
+      closeAllPanels();
+      const s = STAFF_LIST.find(x => x.id === staffId);
+      if (!s) return;
+      document.getElementById('payStaffId').value = staffId;
+      document.getElementById('payBoxTitle').innerText = `💸 Pay ${s.name}`;
+      document.getElementById('payAmount').value = '';
+      document.getElementById('payNote').value = '';
+      document.getElementById('payBox').classList.remove('hidden');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function savePaymentEntry() {
+      const staffId = document.getElementById('payStaffId').value;
+      const date = document.getElementById('payDate').value;
+      const amount = Number(document.getElementById('payAmount').value);
+      const note = document.getElementById('payNote').value.trim() || 'Cash / Khuraki';
+      if (!amount || amount <= 0) return showToast('⚠️ Enter valid amount!');
+
+      const idx = STAFF_LIST.findIndex(s => s.id === staffId);
+      if (idx === -1) return;
+
+      const s = STAFF_LIST[idx];
+      s.payments.unshift({ id: 'PAY_' + Date.now(), date, amount, note });
+      await db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').doc(staffId).update({ payments: s.payments });
+
+      STAFF_LIST[idx] = recomputeStaffStats(s);
+      closeAllPanels();
+      renderStaffCards();
+      showToast('✅ Payment Saved!');
+    }
+
+    // ==================== WORKER DETAIL, WHATSAPP SLIP & MAGIC LINK ====================
+    function openWorkerDetail(staffId) {
+      closeAllPanels();
+      const s = STAFF_LIST.find(x => x.id === staffId);
+      if (!s) return;
+      ACTIVE_DETAIL_STAFF_ID = staffId;
+
+      document.getElementById('detName').innerText = s.name;
+      document.getElementById('detSub').innerText = `Rate: ₹${s.rate}/day • Passbook PIN: ${s.pin}`;
+
+      document.getElementById('detStatsGrid').innerHTML = `
+        <div class="bg-slate-50 p-2 rounded-xl border border-slate-200"><div class="text-[9px] font-bold text-slate-500">DAYS</div><div class="text-xs font-black">${s.presentDays}</div></div>
+        <div class="bg-slate-50 p-2 rounded-xl border border-slate-200"><div class="text-[9px] font-bold text-slate-500">EARNED</div><div class="text-xs font-black text-emerald-700">₹${s.totalEarned}</div></div>
+        <div class="bg-slate-50 p-2 rounded-xl border border-slate-200"><div class="text-[9px] font-bold text-slate-500">PAID</div><div class="text-xs font-black text-sky-700">₹${s.totalPaid}</div></div>
+        <div class="bg-slate-50 p-2 rounded-xl border border-slate-200"><div class="text-[9px] font-bold text-slate-500">NET</div><div class="text-xs font-black ${s.balance > 0 ? 'text-rose-700' : 'text-emerald-700'}">₹${Math.abs(s.balance)}</div></div>
+      `;
+
+      const months = new Set([getTodayISO().slice(0, 7)]);
+      Object.keys(s.attMap).forEach(d => months.add(d.slice(0, 7)));
+      s.payments.forEach(p => months.add(p.date.slice(0, 7)));
+
+      const mSel = document.getElementById('detMonthSelect');
+      mSel.innerHTML = Array.from(months).sort().reverse().map(m => `<option value="${m}">${m}</option>`).join('') + '<option value="ALL">All Time</option>';
+
+      document.getElementById('editName').value = s.name;
+      document.getElementById('editRate').value = s.rate;
+      document.getElementById('editStatus').value = s.activeStatus || 'ACTIVE';
+
+      renderWorkerKhata();
+      const panel = document.getElementById('detailPanel');
+      panel.classList.remove('hidden');
+      panel.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function renderWorkerKhata() {
+      const s = STAFF_LIST.find(x => x.id === ACTIVE_DETAIL_STAFF_ID);
+      if (!s) return;
+      const ym = document.getElementById('detMonthSelect').value;
+
+      const dates = Object.keys(s.attMap).sort().reverse().filter(d => ym === 'ALL' || d.startsWith(ym));
+      let mDays = 0, mEarned = 0;
+      dates.forEach(d => {
+        const rec = s.attMap[d];
+        const r = Number(rec.rate) || s.rate;
+        if (rec.status === 'P') { mDays += 1; mEarned += r; }
+        else if (rec.status === 'H') { mDays += 0.5; mEarned += Math.round(r * 0.5); }
+      });
+
+      const pays = s.payments.filter(p => ym === 'ALL' || p.date.startsWith(ym));
+      const mPaid = pays.reduce((sum, p) => sum + Number(p.amount), 0);
+
+      document.getElementById('detLedgerSummary').innerHTML = `
+        <div class="flex justify-between"><span>Period Haziri (${mDays} days):</span><b class="text-emerald-700">+ ₹${mEarned}</b></div>
+        <div class="flex justify-between"><span>Period Paid / Advance:</span><b class="text-sky-700">- ₹${mPaid}</b></div>
+        <div class="flex justify-between border-t border-slate-200 pt-1 font-extrabold"><span>Overall Net Balance:</span><span class="${s.balance > 0 ? 'text-rose-700' : 'text-emerald-700'}">${s.balance >= 0 ? 'Baaki ₹' + s.balance : 'Adv ₹' + Math.abs(s.balance)}</span></div>
+      `;
+
+      document.getElementById('detAttList').innerHTML = dates.map(d => {
+        const rec = s.attMap[d];
+        const badge = rec.status === 'P' ? '<span class="text-emerald-700 font-extrabold">P (Full)</span>'
+          : rec.status === 'H' ? '<span class="text-amber-600 font-extrabold">½ (Half)</span>'
+          : '<span class="text-rose-600 font-extrabold">A</span>';
+        return `<div class="flex justify-between text-xs bg-slate-50 p-2 rounded-lg"><span>${formatDMY(d)} ${rec.site ? '• ' + rec.site : ''}</span>${badge}</div>`;
+      }).join('') || '<p class="text-xs text-slate-400 text-center py-2">No haziri records.</p>';
+
+      document.getElementById('detPayList').innerHTML = pays.map(p => `
+        <div class="flex justify-between text-xs bg-slate-50 p-2 rounded-lg"><span>${formatDMY(p.date)} (${p.note})</span><b class="text-sky-700">₹${p.amount}</b></div>
+      `).join('') || '<p class="text-xs text-slate-400 text-center py-2">No payments.</p>';
+    }
+
+    function switchDetSub(sub) {
+      document.getElementById('detAttList').classList.toggle('hidden', sub !== 'att');
+      document.getElementById('detPayList').classList.toggle('hidden', sub !== 'pay');
+      document.getElementById('detSubAttBtn').className = sub === 'att' ? 'py-1.5 text-xs font-extrabold rounded-lg bg-white text-sky-700' : 'py-1.5 text-xs font-extrabold rounded-lg text-slate-600';
+      document.getElementById('detSubPayBtn').className = sub === 'pay' ? 'py-1.5 text-xs font-extrabold rounded-lg bg-white text-sky-700' : 'py-1.5 text-xs font-extrabold rounded-lg text-slate-600';
+    }
+
+    function getStaffMagicUrl(s) {
+      const base = window.location.href.split('?')[0];
+      return `${base}?staff=${CURRENT_USER.uid}_${s.pin}`;
+    }
+
+    function copyStaffMagicLink() {
+      const s = STAFF_LIST.find(x => x.id === ACTIVE_DETAIL_STAFF_ID);
+      if (!s) return;
+      const url = getStaffMagicUrl(s);
+      navigator.clipboard.writeText(url);
+      showToast('🔗 Passbook Link Copied!');
+    }
+
+    function sendWhatsAppHisabSlip() {
+      const s = STAFF_LIST.find(x => x.id === ACTIVE_DETAIL_STAFF_ID);
+      if (!s) return;
+      const link = getStaffMagicUrl(s);
+      const balLine = s.balance >= 0 ? `Baaki (Lena Hai): *₹${s.balance}*` : `Advance (Udhaar): *₹${Math.abs(s.balance)}*`;
+      const text = `*📒 DIGITAL PASSBOOK: ${s.name}*\nContractor: ${CONTRACTOR_PROFILE.company}\n\n✅ Total Haziri: *${s.presentDays} Days*\n💰 Total Kamai: *₹${s.totalEarned}*\n💸 Total Paid: *₹${s.totalPaid}*\n📌 ${balLine}\n\nApna live hisab aur app download karne ke liye link kholein:\n${link}`;
+      const phone = s.phone ? (s.phone.startsWith('91') ? s.phone : '91' + s.phone) : '';
+      window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');
+    }
+
+    async function saveWorkerEdit() {
+      const idx = STAFF_LIST.findIndex(x => x.id === ACTIVE_DETAIL_STAFF_ID);
+      if (idx === -1) return;
+      const name = document.getElementById('editName').value.trim();
+      const rate = Number(document.getElementById('editRate').value);
+      const activeStatus = document.getElementById('editStatus').value;
+      if (!name || rate <= 0) return;
+
+      STAFF_LIST[idx].name = name;
+      STAFF_LIST[idx].rate = rate;
+      STAFF_LIST[idx].activeStatus = activeStatus;
+      STAFF_LIST[idx] = recomputeStaffStats(STAFF_LIST[idx]);
+
+      await db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').doc(ACTIVE_DETAIL_STAFF_ID).update({
+        name, rate, activeStatus
+      });
+      renderStaffCards();
+      openWorkerDetail(ACTIVE_DETAIL_STAFF_ID);
+      showToast('✅ Updated!');
+    }
+
+    // ==================== ANALYTICS & CHARTS ====================
+    function initCharts() {
+      const months = new Set([getTodayISO().slice(0, 7)]);
+      STAFF_LIST.forEach(s => Object.keys(s.attMap).forEach(d => months.add(d.slice(0, 7))));
+      document.getElementById('chartMonthSelect').innerHTML = Array.from(months).sort().reverse().map(m => `<option value="${m}">${m}</option>`).join('');
+      renderAnalytics();
+    }
+
+    function renderAnalytics() {
+      const dt = document.getElementById('reportDateInput').value;
+      let p = 0, h = 0, a = 0;
+      const chips = [];
+      STAFF_LIST.filter(s => s.activeStatus !== 'INACTIVE').forEach(s => {
+        const st = s.attMap[dt]?.status;
+        if (st === 'P') { p++; chips.push(`<span class="bg-emerald-100 text-emerald-800 text-[11px] font-bold px-2 py-0.5 rounded">✓ ${s.name}</span>`); }
+        else if (st === 'H') { h++; chips.push(`<span class="bg-amber-100 text-amber-800 text-[11px] font-bold px-2 py-0.5 rounded">½ ${s.name}</span>`); }
+        else if (st === 'A') { a++; chips.push(`<span class="bg-rose-100 text-rose-800 text-[11px] font-bold px-2 py-0.5 rounded">✕ ${s.name}</span>`); }
+      });
+      document.getElementById('repFullCount').innerText = p;
+      document.getElementById('repHalfCount').innerText = h;
+      document.getElementById('repAbsCount').innerText = a;
+      document.getElementById('repChipsBox').innerHTML = chips.join('') || '<span class="text-xs text-slate-400">No entries on this date.</span>';
+
+      const ym = document.getElementById('chartMonthSelect').value;
+      const rank = STAFF_LIST.map(s => {
+        let days = 0;
+        Object.keys(s.attMap).forEach(d => {
+          if (d.startsWith(ym)) {
+            if (s.attMap[d].status === 'P') days += 1;
+            else if (s.attMap[d].status === 'H') days += 0.5;
+          }
+        });
+        return { name: s.name, days };
+      }).sort((x, y) => y.days - x.days);
+
+      const maxD = Math.max(...rank.map(r => r.days), 1);
+      document.getElementById('attRankingBars').innerHTML = rank.map(r => `
+        <div>
+          <div class="flex justify-between text-xs font-bold mb-1"><span>${r.name}</span><span>${r.days} Days</span></div>
+          <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden"><div class="bg-sky-600 h-2.5 rounded-full" style="width:${(r.days/maxD)*100}%"></div></div>
+        </div>
+      `).join('');
+    }
+
+    // ==================== STAFF PASSBOOK MODE (ZERO MONEY / NO PAYWALL) ====================
+    async function loginStaffWithPin() {
+      const pin = document.getElementById('staffPinLoginInput').value.trim();
+      if (pin.length < 4) return showToast('Enter valid PIN');
+      const idxDoc = await db.collection('pin_index').doc(pin).get();
+      if (!idxDoc.exists) return showToast('❌ Invalid PIN');
+      const { contractorUid } = idxDoc.data();
+      const token = `${contractorUid}_${pin}`;
+      localStorage.setItem('TK_SAVED_STAFF_TOKEN', token);
+      await openMagicStaffPassbook(token);
+    }
+
+    async function openMagicStaffPassbook(token) {
+      const parts = token.split('_');
+      if (parts.length !== 2) return;
+      const [contractorUid, pin] = parts;
+
+      const cDoc = await db.collection('contractors').doc(contractorUid).get();
+      PASSBOOK_CONTRACTOR_NAME = cDoc.exists ? cDoc.data().company : 'Contractor Passbook';
+
+      const stSnap = await db.collection('contractors').doc(contractorUid).collection('staff').where('pin', '==', pin).get();
+      if (stSnap.empty) {
+        localStorage.removeItem('TK_SAVED_STAFF_TOKEN');
+        return;
+      }
+
+      const raw = { id: stSnap.docs[0].id, ...stSnap.docs[0].data() };
+      PASSBOOK_STAFF_DATA = recomputeStaffStats(raw);
+
+      document.getElementById('authScreen').classList.add('hidden');
+      document.getElementById('paywallScreen').classList.add('hidden');
+      document.getElementById('contractorApp').classList.add('hidden');
+      document.getElementById('staffPassbookApp').classList.remove('hidden');
+      document.getElementById('logoutBtn').classList.remove('hidden');
+      document.getElementById('installAppBanner').classList.remove('hidden');
+
+      document.getElementById('pbCompanyName').innerText = PASSBOOK_CONTRACTOR_NAME;
+      document.getElementById('pbWorkerName').innerText = PASSBOOK_STAFF_DATA.name;
+      document.getElementById('pbWorkerRate').innerText = `Daily Wage Rate: ₹${PASSBOOK_STAFF_DATA.rate} / day`;
+
+      const balCard = document.getElementById('pbBalanceCard');
+      if (PASSBOOK_STAFF_DATA.balance >= 0) {
+        balCard.className = 'p-4 rounded-2xl border bg-emerald-50 border-emerald-200 text-emerald-900 text-center';
+        document.getElementById('pbBalanceLabel').innerText = 'Total Baaki (Lena Hai)';
+        document.getElementById('pbBalanceValue').innerText = '₹' + PASSBOOK_STAFF_DATA.balance;
+      } else {
+        balCard.className = 'p-4 rounded-2xl border bg-rose-50 border-rose-200 text-rose-900 text-center';
+        document.getElementById('pbBalanceLabel').innerText = 'Total Advance (Udhaar)';
+        document.getElementById('pbBalanceValue').innerText = '₹' + Math.abs(PASSBOOK_STAFF_DATA.balance);
+      }
+
+      const months = new Set([getTodayISO().slice(0, 7)]);
+      Object.keys(PASSBOOK_STAFF_DATA.attMap).forEach(d => months.add(d.slice(0, 7)));
+      PASSBOOK_STAFF_DATA.payments.forEach(p => months.add(p.date.slice(0, 7)));
+
+      document.getElementById('pbMonthSelect').innerHTML = Array.from(months).sort().reverse().map(m => `<option value="${m}">${m}</option>`).join('') + '<option value="ALL">All Time</option>';
+      renderStaffPassbookDetails();
+    }
+
+    function renderStaffPassbookDetails() {
+      const s = PASSBOOK_STAFF_DATA;
+      if (!s) return;
+      const ym = document.getElementById('pbMonthSelect').value;
+
+      const dates = Object.keys(s.attMap).sort().reverse().filter(d => ym === 'ALL' || d.startsWith(ym));
+      let days = 0, earned = 0;
+      dates.forEach(d => {
+        const rec = s.attMap[d];
+        const r = Number(rec.rate) || s.rate;
+        if (rec.status === 'P') { days += 1; earned += r; }
+        else if (rec.status === 'H') { days += 0.5; earned += Math.round(r * 0.5); }
+      });
+
+      const pays = s.payments.filter(p => ym === 'ALL' || p.date.startsWith(ym));
+      const paid = pays.reduce((sum, p) => sum + Number(p.amount), 0);
+
+      document.getElementById('pbMonthDays').innerText = days;
+      document.getElementById('pbMonthEarned').innerText = '₹' + earned;
+      document.getElementById('pbMonthPaid').innerText = '₹' + paid;
+
+      document.getElementById('pbPayHistory').innerHTML = pays.map(p => `
+        <div class="flex justify-between text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+          <div><b>${p.note}</b><div class="text-[10px] text-slate-400">${formatDMY(p.date)}</div></div>
+          <span class="font-extrabold text-sky-700">₹${p.amount}</span>
+        </div>
+      `).join('') || '<p class="text-xs text-slate-400">No payments in this month.</p>';
+
+      document.getElementById('pbAttHistory').innerHTML = dates.map(d => {
+        const rec = s.attMap[d];
+        const badge = rec.status === 'P' ? '<span class="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded font-extrabold">Present (P)</span>'
+          : rec.status === 'H' ? '<span class="bg-amber-100 text-amber-700 px-2 py-0.5 rounded font-extrabold">Half Day (½)</span>'
+          : '<span class="bg-rose-100 text-rose-700 px-2 py-0.5 rounded font-extrabold">Absent (A)</span>';
+        return `<div class="flex justify-between items-center text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100"><div><b>${formatDMY(d)}</b>${rec.site ? `<div class="text-[10px] text-indigo-600">📍 ${rec.site}</div>` : ''}</div>${badge}</div>`;
+      }).join('') || '<p class="text-xs text-slate-400">No attendance records.</p>';
+    }
+
+    // ==================== ADMIN PANEL ====================
+    async function openAdminModal() {
+      document.getElementById('adminModal').classList.remove('hidden');
+      const snap = await db.collection('contractors').get();
+      document.getElementById('adminUsersContainer').innerHTML = snap.docs.map(doc => {
+        const u = doc.data();
+        const left = Math.ceil((u.validUntil - Date.now()) / 86400000);
+        return `
+          <div class="p-2.5 bg-slate-50 rounded-xl border border-slate-200 flex justify-between items-center gap-2">
+            <div>
+              <div class="font-extrabold text-slate-900">${u.company || 'User'}</div>
+              <div class="text-[10px] text-slate-500">${u.email} • ${u.category || ''} • <b class="${left > 0 ? 'text-emerald-600' : 'text-rose-600'}">${left}d left</b></div>
+            </div>
+            <div class="flex gap-1 shrink-0">
+              <button onclick="extendPlan('${doc.id}', ${u.validUntil}, 30)" class="bg-sky-600 text-white font-bold px-2 py-1 rounded text-[10px]">+30d</button>
+              <button onclick="extendPlan('${doc.id}', ${u.validUntil}, 365)" class="bg-emerald-600 text-white font-bold px-2 py-1 rounded text-[10px]">+1Yr</button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    async function extendPlan(uid, currValid, days) {
+      const next = Math.max(Date.now(), currValid || 0) + (days * 86400000);
+      await db.collection('contractors').doc(uid).update({ validUntil: next, plan: days === 365 ? 'pro_799' : 'pro_149' });
+      showToast(`Extended +${days} Days!`);
+      openAdminModal();
+    }
+  </script>
+</body>
+</html>
