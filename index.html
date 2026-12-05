@@ -8,8 +8,10 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-  <!-- Dynamic PWA Manifest -->
- <link rel="manifest" href="manifest.json">
+  <!-- PWA Manifest & App Icon -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
 
   <!-- Razorpay Checkout SDK -->
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
@@ -42,13 +44,13 @@
       </div>
     </div>
     <div class="flex items-center gap-1.5">
-      <button onclick="toggleLanguage()" id="langToggleBtn" class="bg-slate-800 border border-slate-700 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg text-amber-300">
+      <button type="button" onclick="toggleLanguage()" id="langToggleBtn" class="bg-slate-800 border border-slate-700 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg text-amber-300 cursor-pointer">
         EN / हिं
       </button>
-      <button onclick="openAdminModal()" id="adminBtn" class="hidden bg-amber-500 text-slate-950 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg">
+      <button type="button" onclick="openAdminModal()" id="adminBtn" class="hidden bg-amber-500 text-slate-950 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg cursor-pointer">
         👑 Admin
       </button>
-      <button onclick="logoutAll()" id="logoutBtn" class="hidden bg-slate-800 border border-slate-700 text-[11px] font-bold px-2.5 py-1.5 rounded-lg text-slate-300">
+      <button type="button" onclick="logoutAll()" id="logoutBtn" class="hidden bg-slate-800 border border-slate-700 text-[11px] font-bold px-2.5 py-1.5 rounded-lg text-slate-300 cursor-pointer">
         Exit
       </button>
     </div>
@@ -60,36 +62,40 @@
       <div class="font-extrabold">📲 Download App on Phone</div>
       <div class="text-[10px] text-sky-100">Save permanently on your home screen</div>
     </div>
-    <button onclick="triggerAppInstall()" class="bg-white text-slate-900 font-extrabold text-xs px-3 py-1.5 rounded-lg shrink-0 shadow">
+    <button type="button" onclick="triggerAppInstall()" class="bg-white text-slate-900 font-extrabold text-xs px-3 py-1.5 rounded-lg shrink-0 shadow cursor-pointer">
       Install
     </button>
   </div>
 
   <!-- ==================== 1. AUTH & STAFF PASSBOOK LOGIN SCREEN ==================== -->
   <div id="authScreen" class="max-w-md mx-auto p-4 mt-4 space-y-4">
-    <div class="text-center space-y-1">
+    <div class="text-center space-y-1.5">
       <h2 class="text-xl font-extrabold text-slate-900" data-i18n="welcomeTitle">Digital Haziri & Khata Book</h2>
       <p class="text-xs text-slate-500" data-i18n="welcomeSub">For Plumbing, Civil, Electrical, POP, Tiles & All Contractors</p>
-      <span class="inline-block bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-extrabold px-3 py-1 rounded-full mt-1">
-        🎁 7-Day Free Trial • ₹149/Mo or ₹799/Yr
-      </span>
+      <button type="button" onclick="switchLoginRole('contractor'); setAuthMode('signup'); document.getElementById('regCompany').focus();" class="inline-block bg-emerald-100 hover:bg-emerald-200 active:scale-95 transition text-emerald-800 border border-emerald-300 text-[11px] font-extrabold px-3.5 py-1.5 rounded-full mt-1 cursor-pointer shadow-xs">
+        🎁 7-Day Free Trial • ₹149/Mo or ₹799/Yr →
+      </button>
     </div>
 
     <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-4">
       <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl">
-        <button onclick="switchLoginRole('contractor')" id="roleContractorBtn" class="py-2 text-xs font-extrabold rounded-lg bg-slate-900 text-white shadow-xs">
+        <button type="button" onclick="switchLoginRole('contractor')" id="roleContractorBtn" class="py-2 text-xs font-extrabold rounded-lg bg-slate-900 text-white shadow-xs cursor-pointer">
           👷‍♂️ Thekedar Login
         </button>
-        <button onclick="switchLoginRole('staff')" id="roleStaffBtn" class="py-2 text-xs font-extrabold rounded-lg text-slate-600">
+        <button type="button" onclick="switchLoginRole('staff')" id="roleStaffBtn" class="py-2 text-xs font-extrabold rounded-lg text-slate-600 cursor-pointer">
           📒 Staff Passbook
         </button>
       </div>
 
       <!-- CONTRACTOR LOGIN / SIGNUP FORM -->
       <div id="contractorAuthForm" class="space-y-3">
-        <div class="flex justify-center gap-4 text-xs font-bold border-b border-slate-100 pb-2">
-          <button onclick="setAuthMode('login')" id="modeLoginTab" class="text-sky-600 underline">Existing Login</button>
-          <button onclick="setAuthMode('signup')" id="modeSignupTab" class="text-slate-400">Create New Account</button>
+        <div class="grid grid-cols-2 gap-2 bg-slate-50 p-1 rounded-xl border border-slate-200">
+          <button type="button" onclick="setAuthMode('login')" id="modeLoginTab" class="py-2 text-xs font-extrabold rounded-lg bg-white text-sky-700 shadow-xs cursor-pointer">
+            Existing Login
+          </button>
+          <button type="button" onclick="setAuthMode('signup')" id="modeSignupTab" class="py-2 text-xs font-extrabold rounded-lg text-slate-600 cursor-pointer">
+            + Create New Account
+          </button>
         </div>
 
         <div id="signupExtraFields" class="hidden space-y-3">
@@ -122,7 +128,7 @@
           <input type="password" id="authPass" placeholder="Min 6 characters" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm font-semibold">
         </div>
 
-        <button onclick="submitContractorAuth()" id="btnContractorAuth" class="w-full bg-sky-600 active:bg-sky-700 text-white font-extrabold py-3 rounded-xl text-sm shadow">
+        <button type="button" onclick="submitContractorAuth()" id="btnContractorAuth" class="w-full bg-sky-600 active:bg-sky-700 text-white font-extrabold py-3 rounded-xl text-sm shadow cursor-pointer">
           Login to Dashboard
         </button>
       </div>
@@ -131,7 +137,7 @@
       <div id="staffAuthForm" class="hidden space-y-3 text-center">
         <p class="text-xs text-slate-500">Apne Thekedar se mila <b>Passbook Link</b> kholein ya <b>6-Digit PIN</b> dalein:</p>
         <input type="tel" id="staffPinLoginInput" maxlength="6" placeholder="••••••" class="w-full text-center text-2xl tracking-[0.4em] font-extrabold bg-slate-50 border-2 border-slate-300 rounded-xl p-3">
-        <button onclick="loginStaffWithPin()" id="btnStaffPinLogin" class="w-full bg-emerald-600 text-white font-extrabold py-3 rounded-xl text-sm shadow">
+        <button type="button" onclick="loginStaffWithPin()" id="btnStaffPinLogin" class="w-full bg-emerald-600 text-white font-extrabold py-3 rounded-xl text-sm shadow cursor-pointer">
           Open My Passbook
         </button>
       </div>
@@ -154,7 +160,7 @@
             <div class="text-2xl font-extrabold text-slate-900 mt-1">₹149<span class="text-xs font-normal text-slate-500">/mo</span></div>
             <div class="text-[10px] text-slate-500 mt-1">30 Days Full Access</div>
           </div>
-          <button onclick="startRazorpayCheckout(149, 30)" class="mt-3 w-full bg-slate-900 active:bg-slate-800 text-white text-xs font-extrabold py-2.5 rounded-xl shadow">
+          <button type="button" onclick="startRazorpayCheckout(149, 30)" class="mt-3 w-full bg-slate-900 active:bg-slate-800 text-white text-xs font-extrabold py-2.5 rounded-xl shadow cursor-pointer">
             Pay ₹149 (QR/UPI) →
           </button>
         </div>
@@ -166,7 +172,7 @@
             <div class="text-2xl font-extrabold text-emerald-700 mt-1">₹799<span class="text-xs font-normal text-slate-600">/yr</span></div>
             <div class="text-[10px] text-emerald-700 font-semibold mt-1">Only ₹66/month!</div>
           </div>
-          <button onclick="startRazorpayCheckout(799, 365)" class="mt-3 w-full bg-emerald-600 active:bg-emerald-700 text-white text-xs font-extrabold py-2.5 rounded-xl shadow">
+          <button type="button" onclick="startRazorpayCheckout(799, 365)" class="mt-3 w-full bg-emerald-600 active:bg-emerald-700 text-white text-xs font-extrabold py-2.5 rounded-xl shadow cursor-pointer">
             Pay ₹799 (QR/UPI) →
           </button>
         </div>
@@ -181,7 +187,7 @@
           💬 Need Help? Chat on WhatsApp
         </a>
         <div id="backToAppBox" class="hidden">
-          <button onclick="closePaywallToApp()" class="text-xs text-slate-500 underline">← Back to Dashboard</button>
+          <button type="button" onclick="closePaywallToApp()" class="text-xs text-slate-500 underline cursor-pointer">← Back to Dashboard</button>
         </div>
       </div>
     </div>
@@ -192,7 +198,7 @@
 
     <div id="planStatusBanner" class="bg-slate-900 text-white px-3.5 py-2 rounded-xl flex justify-between items-center text-xs">
       <span id="planStatusText" class="font-bold text-emerald-400">● Active</span>
-      <button onclick="showPaywallManual()" id="upgradeTopBtn" class="bg-amber-400 text-slate-950 font-extrabold px-2.5 py-1 rounded-lg text-[10px]">
+      <button type="button" onclick="showPaywallManual()" id="upgradeTopBtn" class="bg-amber-400 text-slate-950 font-extrabold px-2.5 py-1 rounded-lg text-[10px] cursor-pointer">
         Upgrade Pro
       </button>
     </div>
@@ -209,10 +215,10 @@
     </div>
 
     <div class="grid grid-cols-2 bg-slate-200 p-1 rounded-xl">
-      <button onclick="switchMainTab('att')" id="tabAttBtn" class="py-2 text-xs font-extrabold rounded-lg bg-white text-sky-700 shadow-xs" data-i18n="tabHaziri">
+      <button type="button" onclick="switchMainTab('att')" id="tabAttBtn" class="py-2 text-xs font-extrabold rounded-lg bg-white text-sky-700 shadow-xs cursor-pointer" data-i18n="tabHaziri">
         📋 Daily Haziri
       </button>
-      <button onclick="switchMainTab('chart')" id="tabChartBtn" class="py-2 text-xs font-extrabold rounded-lg text-slate-600" data-i18n="tabReport">
+      <button type="button" onclick="switchMainTab('chart')" id="tabChartBtn" class="py-2 text-xs font-extrabold rounded-lg text-slate-600 cursor-pointer" data-i18n="tabReport">
         📊 Report & Charts
       </button>
     </div>
@@ -231,10 +237,10 @@
           </div>
         </div>
         <div class="flex gap-2">
-          <button onclick="markAllPresent()" class="flex-1 bg-emerald-600 active:bg-emerald-700 text-white text-xs font-extrabold py-2.5 rounded-xl" data-i18n="markAllBtn">
+          <button type="button" onclick="markAllPresent()" class="flex-1 bg-emerald-600 active:bg-emerald-700 text-white text-xs font-extrabold py-2.5 rounded-xl cursor-pointer" data-i18n="markAllBtn">
             ✅ Mark All Present (P)
           </button>
-          <button onclick="openAddStaffBox()" class="bg-sky-600 active:bg-sky-700 text-white text-xs font-extrabold px-3.5 py-2.5 rounded-xl" data-i18n="addStaffBtn">
+          <button type="button" onclick="openAddStaffBox()" class="bg-sky-600 active:bg-sky-700 text-white text-xs font-extrabold px-3.5 py-2.5 rounded-xl cursor-pointer" data-i18n="addStaffBtn">
             + Add Staff
           </button>
         </div>
@@ -245,7 +251,7 @@
           <div class="text-xs font-extrabold text-amber-400" id="unsavedCountText">0 Changes Unsaved</div>
           <div class="text-[10px] text-slate-300">Tap Save to update khata</div>
         </div>
-        <button onclick="saveBatchAttendance()" id="btnSaveBatch" class="bg-emerald-500 text-slate-950 font-extrabold text-xs px-4 py-2.5 rounded-xl">
+        <button type="button" onclick="saveBatchAttendance()" id="btnSaveBatch" class="bg-emerald-500 text-slate-950 font-extrabold text-xs px-4 py-2.5 rounded-xl cursor-pointer">
           💾 Save Haziri
         </button>
       </div>
@@ -254,7 +260,7 @@
       <div id="addStaffBox" class="hidden bg-sky-50 border-2 border-sky-300 p-4 rounded-2xl space-y-2.5">
         <div class="flex justify-between items-center">
           <h3 class="text-sm font-extrabold text-sky-900">+ Add New Worker / Mistri</h3>
-          <button onclick="closeAllPanels()" class="text-xs font-bold bg-sky-200 text-sky-900 px-2 py-1 rounded-lg">✕</button>
+          <button type="button" onclick="closeAllPanels()" class="text-xs font-bold bg-sky-200 text-sky-900 px-2 py-1 rounded-lg cursor-pointer">✕</button>
         </div>
         <input type="text" id="newStName" placeholder="Worker Name (e.g. Raju Mistri)" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-sm font-bold">
         <div class="grid grid-cols-2 gap-2">
@@ -269,7 +275,7 @@
           </select>
           <input type="number" id="newStInitAmt" placeholder="Old Amount (₹)" class="hidden bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-extrabold">
         </div>
-        <button onclick="createNewStaff()" id="btnCreateStaff" class="w-full bg-sky-600 text-white font-extrabold py-2.5 rounded-xl text-xs">
+        <button type="button" onclick="createNewStaff()" id="btnCreateStaff" class="w-full bg-sky-600 text-white font-extrabold py-2.5 rounded-xl text-xs cursor-pointer">
           Save Worker
         </button>
       </div>
@@ -278,7 +284,7 @@
       <div id="payBox" class="hidden bg-emerald-50 border-2 border-emerald-400 p-4 rounded-2xl space-y-2.5">
         <div class="flex justify-between items-center">
           <h3 class="text-sm font-extrabold text-emerald-900" id="payBoxTitle">💸 Give Payment / Khuraki</h3>
-          <button onclick="closeAllPanels()" class="text-xs font-bold bg-emerald-200 text-emerald-900 px-2 py-1 rounded-lg">✕</button>
+          <button type="button" onclick="closeAllPanels()" class="text-xs font-bold bg-emerald-200 text-emerald-900 px-2 py-1 rounded-lg cursor-pointer">✕</button>
         </div>
         <input type="hidden" id="payStaffId">
         <div class="grid grid-cols-2 gap-2">
@@ -286,7 +292,7 @@
           <input type="number" id="payAmount" inputmode="numeric" placeholder="Amount (₹)" class="bg-white border border-slate-300 rounded-xl p-2.5 text-sm font-extrabold">
         </div>
         <input type="text" id="payNote" placeholder="Note (e.g. Hafta, Khuraki, UPI)" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs">
-        <button onclick="savePaymentEntry()" id="btnSavePay" class="w-full bg-emerald-600 text-white font-extrabold py-2.5 rounded-xl text-xs">
+        <button type="button" onclick="savePaymentEntry()" id="btnSavePay" class="w-full bg-emerald-600 text-white font-extrabold py-2.5 rounded-xl text-xs cursor-pointer">
           Save Payment
         </button>
       </div>
@@ -298,7 +304,7 @@
             <h3 class="text-base font-extrabold text-slate-900" id="detName">Worker Name</h3>
             <p class="text-[11px] text-slate-500" id="detSub">Rate & PIN</p>
           </div>
-          <button onclick="closeAllPanels()" class="bg-rose-100 text-rose-700 text-xs font-extrabold px-2.5 py-1 rounded-lg">Close ✕</button>
+          <button type="button" onclick="closeAllPanels()" class="bg-rose-100 text-rose-700 text-xs font-extrabold px-2.5 py-1 rounded-lg cursor-pointer">Close ✕</button>
         </div>
 
         <div class="grid grid-cols-4 gap-1.5 text-center" id="detStatsGrid"></div>
@@ -312,17 +318,17 @@
         </div>
 
         <div class="grid grid-cols-2 gap-2">
-          <button onclick="sendWhatsAppHisabSlip()" class="bg-emerald-600 text-white font-extrabold text-[11px] py-2.5 px-2 rounded-xl flex items-center justify-center gap-1 shadow-xs">
+          <button type="button" onclick="sendWhatsAppHisabSlip()" class="bg-emerald-600 text-white font-extrabold text-[11px] py-2.5 px-2 rounded-xl flex items-center justify-center gap-1 shadow-xs cursor-pointer">
             📲 WhatsApp Hisab Slip
           </button>
-          <button onclick="copyStaffMagicLink()" class="bg-indigo-600 text-white font-extrabold text-[11px] py-2.5 px-2 rounded-xl flex items-center justify-center gap-1 shadow-xs">
+          <button type="button" onclick="copyStaffMagicLink()" class="bg-indigo-600 text-white font-extrabold text-[11px] py-2.5 px-2 rounded-xl flex items-center justify-center gap-1 shadow-xs cursor-pointer">
             🔗 Copy Passbook Link
           </button>
         </div>
 
         <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl">
-          <button onclick="switchDetSub('att')" id="detSubAttBtn" class="py-1.5 text-xs font-extrabold rounded-lg bg-white text-sky-700">📅 Haziri List</button>
-          <button onclick="switchDetSub('pay')" id="detSubPayBtn" class="py-1.5 text-xs font-extrabold rounded-lg text-slate-600">💰 Payments</button>
+          <button type="button" onclick="switchDetSub('att')" id="detSubAttBtn" class="py-1.5 text-xs font-extrabold rounded-lg bg-white text-sky-700 cursor-pointer">📅 Haziri List</button>
+          <button type="button" onclick="switchDetSub('pay')" id="detSubPayBtn" class="py-1.5 text-xs font-extrabold rounded-lg text-slate-600 cursor-pointer">💰 Payments</button>
         </div>
 
         <div id="detAttList" class="max-h-48 overflow-y-auto space-y-1.5"></div>
@@ -338,7 +344,7 @@
               <option value="INACTIVE">⚪ Left</option>
             </select>
           </div>
-          <button onclick="saveWorkerEdit()" class="w-full bg-amber-600 text-white font-extrabold py-2 rounded-lg text-xs">Update Worker</button>
+          <button type="button" onclick="saveWorkerEdit()" class="w-full bg-amber-600 text-white font-extrabold py-2 rounded-lg text-xs cursor-pointer">Update Worker</button>
         </div>
       </div>
 
@@ -441,7 +447,7 @@
     <div class="bg-white rounded-2xl max-w-md w-full p-4 space-y-3 max-h-[85vh] overflow-y-auto">
       <div class="flex justify-between items-center border-b border-slate-200 pb-2">
         <h3 class="text-sm font-extrabold text-slate-900">👑 Admin: Manage Contractors</h3>
-        <button onclick="document.getElementById('adminModal').classList.add('hidden')" class="text-slate-500 font-bold">✕</button>
+        <button type="button" onclick="document.getElementById('adminModal').classList.add('hidden')" class="text-slate-500 font-bold cursor-pointer">✕</button>
       </div>
       <div id="adminUsersContainer" class="space-y-2 text-xs">Loading...</div>
     </div>
@@ -452,8 +458,8 @@
     // 1. CONFIGURATION
     // =========================================================================
     const ADMIN_EMAIL = "officialmanish730@gmail.com";
-    const ADMIN_WHATSAPP = "916207204065"; // Apna WhatsApp number 91 ke saath dalein
-    const RAZORPAY_KEY_ID = "rzp_live_U7vBLuCjEvjPiY"; // Razorpay Dashboard -> Settings -> API Keys se Key ID yahan dalein
+    const ADMIN_WHATSAPP = "916207204065";
+    const RAZORPAY_KEY_ID = "rzp_live_U7vBLuCjEvjPiY";
 
     const firebaseConfig = {
       apiKey: "AIzaSyCPuuyezUGDdRHY7VVESU_hcbJyH3iq2zs",
@@ -472,14 +478,15 @@
     // ==================== RAZORPAY IN-APP CHECKOUT ====================
     function startRazorpayCheckout(amountINR, addDays) {
       if (!CURRENT_USER) return alert('Please login first.');
-      // Play Store (TWA / Standalone) mein Google Billing policy safe redirect
-      const isTWA = document.referrer.includes('android-app://') || window.matchMedia('(display-mode: standalone)').matches;
+      if (!RAZORPAY_KEY_ID || RAZORPAY_KEY_ID === 'YOUR_RAZORPAY_KEY_ID') {
+        return alert('Please paste your Razorpay Key ID in index.html first.');
+      }
+
+      // Play Store (TWA) Billing Policy Safe Check
+      const isTWA = document.referrer.includes('android-app://');
       if (isTWA && !window.Razorpay) {
         window.open('https://manish101209.github.io/Thekedar-pro/', '_blank');
         return;
-      }
-      if (!RAZORPAY_KEY_ID || RAZORPAY_KEY_ID === 'YOUR_RAZORPAY_KEY_ID') {
-        return alert('Please paste your Razorpay Key ID in index.html first.');
       }
 
       const planLabel = addDays === 365 ? '1 Year Pro Plan (₹799)' : '1 Month Pro Plan (₹149)';
@@ -490,7 +497,7 @@
         currency: "INR",
         name: "Thekedar Khata Pro",
         description: planLabel,
-        image: "https://cdn-icons-png.flaticon.com/512/3135/3135715.png",
+        image: "https://manish101209.github.io/Thekedar-pro/icon.png",
         prefill: {
           name: CONTRACTOR_PROFILE?.company || "Contractor",
           email: CURRENT_USER.email
@@ -524,7 +531,7 @@
       rzp.open();
     }
 
-    // ==================== PWA MANIFEST & INSTALL PROMPT ====================
+    // ==================== PWA INSTALL PROMPT ====================
     let deferredInstallPrompt = null;
 
     window.addEventListener('beforeinstallprompt', (e) => {
@@ -532,6 +539,17 @@
       deferredInstallPrompt = e;
       document.getElementById('installAppBanner').classList.remove('hidden');
     });
+
+    async function triggerAppInstall() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        document.getElementById('installAppBanner').classList.add('hidden');
+      } else {
+        alert('App install karne ke liye browser ke top-right mein ⋮ (3 dots) dabakar "Install app" ya "Add to Home Screen" par click karein.');
+      }
+    }
 
     // ==================== LANGUAGE DICTIONARY ====================
     let CURR_LANG = localStorage.getItem('TK_LANG') || 'en';
@@ -630,13 +648,13 @@
     function switchLoginRole(role) {
       document.getElementById('authErrorMsg').classList.add('hidden');
       if (role === 'contractor') {
-        document.getElementById('roleContractorBtn').className = 'py-2 text-xs font-extrabold rounded-lg bg-slate-900 text-white shadow-xs';
-        document.getElementById('roleStaffBtn').className = 'py-2 text-xs font-extrabold rounded-lg text-slate-600';
+        document.getElementById('roleContractorBtn').className = 'py-2 text-xs font-extrabold rounded-lg bg-slate-900 text-white shadow-xs cursor-pointer';
+        document.getElementById('roleStaffBtn').className = 'py-2 text-xs font-extrabold rounded-lg text-slate-600 cursor-pointer';
         document.getElementById('contractorAuthForm').classList.remove('hidden');
         document.getElementById('staffAuthForm').classList.add('hidden');
       } else {
-        document.getElementById('roleStaffBtn').className = 'py-2 text-xs font-extrabold rounded-lg bg-emerald-600 text-white shadow-xs';
-        document.getElementById('roleContractorBtn').className = 'py-2 text-xs font-extrabold rounded-lg text-slate-600';
+        document.getElementById('roleStaffBtn').className = 'py-2 text-xs font-extrabold rounded-lg bg-emerald-600 text-white shadow-xs cursor-pointer';
+        document.getElementById('roleContractorBtn').className = 'py-2 text-xs font-extrabold rounded-lg text-slate-600 cursor-pointer';
         document.getElementById('staffAuthForm').classList.remove('hidden');
         document.getElementById('contractorAuthForm').classList.add('hidden');
       }
@@ -646,13 +664,13 @@
       AUTH_MODE = mode;
       if (mode === 'signup') {
         document.getElementById('signupExtraFields').classList.remove('hidden');
-        document.getElementById('modeSignupTab').className = 'text-sky-600 underline';
-        document.getElementById('modeLoginTab').className = 'text-slate-400';
+        document.getElementById('modeSignupTab').className = 'py-2 text-xs font-extrabold rounded-lg bg-sky-600 text-white shadow-xs cursor-pointer';
+        document.getElementById('modeLoginTab').className = 'py-2 text-xs font-extrabold rounded-lg text-slate-600 cursor-pointer';
         document.getElementById('btnContractorAuth').innerText = 'Start 7-Day Free Trial →';
       } else {
         document.getElementById('signupExtraFields').classList.add('hidden');
-        document.getElementById('modeLoginTab').className = 'text-sky-600 underline';
-        document.getElementById('modeSignupTab').className = 'text-slate-400';
+        document.getElementById('modeLoginTab').className = 'py-2 text-xs font-extrabold rounded-lg bg-white text-sky-700 shadow-xs cursor-pointer';
+        document.getElementById('modeSignupTab').className = 'py-2 text-xs font-extrabold rounded-lg text-slate-600 cursor-pointer';
         document.getElementById('btnContractorAuth').innerText = 'Login to Dashboard';
       }
     }
@@ -671,6 +689,11 @@
         return;
       }
 
+      const btn = document.getElementById('btnContractorAuth');
+      const oldTxt = btn.innerText;
+      btn.innerText = 'Please wait...';
+      btn.disabled = true;
+
       try {
         if (AUTH_MODE === 'signup') {
           const cred = await auth.createUserWithEmailAndPassword(email, pass);
@@ -684,6 +707,8 @@
       } catch (e) {
         errEl.innerText = e.message;
         errEl.classList.remove('hidden');
+        btn.innerText = oldTxt;
+        btn.disabled = false;
       }
     }
 
@@ -778,13 +803,13 @@
 
     function switchMainTab(tab) {
       if (tab === 'att') {
-        document.getElementById('tabAttBtn').className = 'py-2 text-xs font-extrabold rounded-lg bg-white text-sky-700 shadow-xs';
-        document.getElementById('tabChartBtn').className = 'py-2 text-xs font-extrabold rounded-lg text-slate-600';
+        document.getElementById('tabAttBtn').className = 'py-2 text-xs font-extrabold rounded-lg bg-white text-sky-700 shadow-xs cursor-pointer';
+        document.getElementById('tabChartBtn').className = 'py-2 text-xs font-extrabold rounded-lg text-slate-600 cursor-pointer';
         document.getElementById('sectionAtt').classList.remove('hidden');
         document.getElementById('sectionChart').classList.add('hidden');
       } else {
-        document.getElementById('tabChartBtn').className = 'py-2 text-xs font-extrabold rounded-lg bg-white text-sky-700 shadow-xs';
-        document.getElementById('tabAttBtn').className = 'py-2 text-xs font-extrabold rounded-lg text-slate-600';
+        document.getElementById('tabChartBtn').className = 'py-2 text-xs font-extrabold rounded-lg bg-white text-sky-700 shadow-xs cursor-pointer';
+        document.getElementById('tabAttBtn').className = 'py-2 text-xs font-extrabold rounded-lg text-slate-600 cursor-pointer';
         document.getElementById('sectionChart').classList.remove('hidden');
         document.getElementById('sectionAtt').classList.add('hidden');
         initCharts();
@@ -949,17 +974,17 @@
               </div>
 
               <div class="flex gap-1.5 shrink-0">
-                <button onclick="toggleAttendanceLocal('${s.id}', 'P')" class="w-10 h-10 rounded-xl font-black text-xs border ${st === 'P' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 text-slate-600 border-slate-300'}">P</button>
-                <button onclick="toggleAttendanceLocal('${s.id}', 'H')" class="w-10 h-10 rounded-xl font-black text-xs border ${st === 'H' ? 'bg-amber-500 text-white border-amber-500' : 'bg-slate-50 text-slate-600 border-slate-300'}">½</button>
-                <button onclick="toggleAttendanceLocal('${s.id}', 'A')" class="w-10 h-10 rounded-xl font-black text-xs border ${st === 'A' ? 'bg-rose-600 text-white border-rose-600' : 'bg-slate-50 text-slate-600 border-slate-300'}">A</button>
+                <button type="button" onclick="toggleAttendanceLocal('${s.id}', 'P')" class="w-10 h-10 rounded-xl font-black text-xs border cursor-pointer ${st === 'P' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 text-slate-600 border-slate-300'}">P</button>
+                <button type="button" onclick="toggleAttendanceLocal('${s.id}', 'H')" class="w-10 h-10 rounded-xl font-black text-xs border cursor-pointer ${st === 'H' ? 'bg-amber-500 text-white border-amber-500' : 'bg-slate-50 text-slate-600 border-slate-300'}">½</button>
+                <button type="button" onclick="toggleAttendanceLocal('${s.id}', 'A')" class="w-10 h-10 rounded-xl font-black text-xs border cursor-pointer ${st === 'A' ? 'bg-rose-600 text-white border-rose-600' : 'bg-slate-50 text-slate-600 border-slate-300'}">A</button>
               </div>
             </div>
 
             <div class="flex justify-between items-center pt-2 border-t border-slate-100">
               <div onclick="openWorkerDetail('${s.id}')" class="cursor-pointer">${balBadge}</div>
               <div class="flex gap-1.5">
-                <button onclick="openWorkerDetail('${s.id}')" class="bg-slate-100 text-slate-700 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg">Khata / Slip</button>
-                <button onclick="openPaymentBox('${s.id}')" class="bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg">+ ₹ Pay</button>
+                <button type="button" onclick="openWorkerDetail('${s.id}')" class="bg-slate-100 text-slate-700 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg cursor-pointer">Khata / Slip</button>
+                <button type="button" onclick="openPaymentBox('${s.id}')" class="bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg cursor-pointer">+ ₹ Pay</button>
               </div>
             </div>
           </div>`;
@@ -1072,8 +1097,8 @@
     function switchDetSub(sub) {
       document.getElementById('detAttList').classList.toggle('hidden', sub !== 'att');
       document.getElementById('detPayList').classList.toggle('hidden', sub !== 'pay');
-      document.getElementById('detSubAttBtn').className = sub === 'att' ? 'py-1.5 text-xs font-extrabold rounded-lg bg-white text-sky-700' : 'py-1.5 text-xs font-extrabold rounded-lg text-slate-600';
-      document.getElementById('detSubPayBtn').className = sub === 'pay' ? 'py-1.5 text-xs font-extrabold rounded-lg bg-white text-sky-700' : 'py-1.5 text-xs font-extrabold rounded-lg text-slate-600';
+      document.getElementById('detSubAttBtn').className = sub === 'att' ? 'py-1.5 text-xs font-extrabold rounded-lg bg-white text-sky-700 cursor-pointer' : 'py-1.5 text-xs font-extrabold rounded-lg text-slate-600 cursor-pointer';
+      document.getElementById('detSubPayBtn').className = sub === 'pay' ? 'py-1.5 text-xs font-extrabold rounded-lg bg-white text-sky-700 cursor-pointer' : 'py-1.5 text-xs font-extrabold rounded-lg text-slate-600 cursor-pointer';
     }
 
     function getStaffMagicUrl(s) {
@@ -1274,8 +1299,8 @@
               <div class="text-[10px] text-slate-500">${u.email} • ${u.category || ''} • <b class="${left > 0 ? 'text-emerald-600' : 'text-rose-600'}">${left}d left</b></div>
             </div>
             <div class="flex gap-1 shrink-0">
-              <button onclick="extendPlan('${doc.id}', ${u.validUntil}, 30)" class="bg-sky-600 text-white font-bold px-2 py-1 rounded text-[10px]">+30d</button>
-              <button onclick="extendPlan('${doc.id}', ${u.validUntil}, 365)" class="bg-emerald-600 text-white font-bold px-2 py-1 rounded text-[10px]">+1Yr</button>
+              <button type="button" onclick="extendPlan('${doc.id}', ${u.validUntil}, 30)" class="bg-sky-600 text-white font-bold px-2 py-1 rounded text-[10px] cursor-pointer">+30d</button>
+              <button type="button" onclick="extendPlan('${doc.id}', ${u.validUntil}, 365)" class="bg-emerald-600 text-white font-bold px-2 py-1 rounded text-[10px] cursor-pointer">+1Yr</button>
             </div>
           </div>`;
       }).join('');
@@ -1287,13 +1312,13 @@
       showToast(`Extended +${days} Days!`);
       openAdminModal();
     }
+
+    // ==================== REGISTER OFFLINE SERVICE WORKER ====================
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      });
+    }
   </script>
-  <script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
-    });
-  }
-</script>
 </body>
 </html>
