@@ -472,6 +472,12 @@
     // ==================== RAZORPAY IN-APP CHECKOUT ====================
     function startRazorpayCheckout(amountINR, addDays) {
       if (!CURRENT_USER) return alert('Please login first.');
+      // Play Store (TWA / Standalone) mein Google Billing policy safe redirect
+      const isTWA = document.referrer.includes('android-app://') || window.matchMedia('(display-mode: standalone)').matches;
+      if (isTWA && !window.Razorpay) {
+        window.open('https://manish101209.github.io/Thekedar-pro/', '_blank');
+        return;
+      }
       if (!RAZORPAY_KEY_ID || RAZORPAY_KEY_ID === 'YOUR_RAZORPAY_KEY_ID') {
         return alert('Please paste your Razorpay Key ID in index.html first.');
       }
@@ -520,41 +526,12 @@
 
     // ==================== PWA MANIFEST & INSTALL PROMPT ====================
     let deferredInstallPrompt = null;
-    function setupDynamicManifest() {
-      const manifest = {
-        name: "Thekedar Khata Pro",
-        short_name: "Khata Pro",
-        start_url: window.location.href,
-        display: "standalone",
-        background_color: "#0f172a",
-        theme_color: "#0f172a",
-        icons: [{
-          src: "https://cdn-icons-png.flaticon.com/512/3135/3135715.png",
-          sizes: "512x512",
-          type: "image/png"
-        }]
-      };
-      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
-      document.getElementById('pwaManifest').setAttribute('href', URL.createObjectURL(blob));
-    }
-    setupDynamicManifest();
 
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredInstallPrompt = e;
       document.getElementById('installAppBanner').classList.remove('hidden');
     });
-
-    async function triggerAppInstall() {
-      if (deferredInstallPrompt) {
-        deferredInstallPrompt.prompt();
-        await deferredInstallPrompt.userChoice;
-        deferredInstallPrompt = null;
-        document.getElementById('installAppBanner').classList.add('hidden');
-      } else {
-        alert('App install karne ke liye browser ke top-right mein ⋮ (3 dots) dabakar "Install app" ya "Add to Home Screen" par click karein.');
-      }
-    }
 
     // ==================== LANGUAGE DICTIONARY ====================
     let CURR_LANG = localStorage.getItem('TK_LANG') || 'en';
