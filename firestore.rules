@@ -1,0 +1,94 @@
+rules_version = '2';
+
+// Thekedar Khata Pro — Firestore security rules
+// Deploy: firebase deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Admin = this email AND verified (only the inbox owner can verify it).
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email == 'officialmanish730@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // Fields only the server (Cloud Functions) or the admin may change.
+    function billingKeys() {
+      return ['validUntil', 'plan', 'lastPaymentId', 'lastPaidAt', 'createdAt'];
+    }
+
+    // Paid plan (validUntil in ms) or a trial within 7 days of server createdAt.
+    function planActive(uid) {
+      let p = get(/databases/$(database)/documents/contractors/$(uid)).data;
+      return p.get('validUntil', 0) > request.time.toMillis()
+        || (p.get('plan', '') == 'trial'
+            && p.get('createdAt', null) is timestamp
+            && p.createdAt + duration.value(7, 'd') > request.time);
+    }
+
+    // ---------- Contractor profile ----------
+    match /contractors/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+
+      // Self-signup: trial only. No validUntil — the app computes trial end as
+      // createdAt (server time) + 7 days, so a wrong phone clock doesn't matter.
+      allow create: if isOwner(uid)
+        && request.resource.data.plan == 'trial'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(['email', 'company', 'category', 'createdAt', 'plan']);
+
+      // Owner can edit profile fields, never billing fields.
+      allow update: if (isOwner(uid)
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(billingKeys()))
+        || isAdmin();
+
+      // Owner may delete their own account (Play Store account-deletion rule).
+      allow delete: if isOwner(uid) || isAdmin();
+
+      // ---------- Staff (private to the contractor) ----------
+      // Reading and deleting always work; adding/changing data needs an active plan.
+      match /staff/{staffId} {
+        allow read, delete: if isOwner(uid) || isAdmin();
+        allow create, update: if (isOwner(uid) && planActive(uid)) || isAdmin();
+      }
+    }
+
+    // ---------- Public worker passbook mirror ----------
+    // Doc ID is a random 8-char code. Anyone with the code can read that ONE doc;
+    // nobody can list the collection. Only the owning contractor can write it.
+    match /passbooks/{code} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if signedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Old PIN index — no longer used, closed.
+    match /pin_index/{pin} {
+      allow read, write: if false;
+    }
+
+    // Verified payments — written only by Cloud Functions (Admin SDK bypasses rules).
+    match /payments/{paymentId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
