@@ -25,6 +25,15 @@ service cloud.firestore {
       return ['validUntil', 'plan', 'lastPaymentId', 'lastPaidAt', 'createdAt'];
     }
 
+    // Paid plan (validUntil in ms) or a trial within 7 days of server createdAt.
+    function planActive(uid) {
+      let p = get(/databases/$(database)/documents/contractors/$(uid)).data;
+      return p.get('validUntil', 0) > request.time.toMillis()
+        || (p.get('plan', '') == 'trial'
+            && p.get('createdAt', null) is timestamp
+            && p.createdAt + duration.value(7, 'd') > request.time);
+    }
+
     // ---------- Contractor profile ----------
     match /contractors/{uid} {
       allow get: if isOwner(uid) || isAdmin();
@@ -42,11 +51,14 @@ service cloud.firestore {
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(billingKeys()))
         || isAdmin();
 
-      allow delete: if isAdmin();
+      // Owner may delete their own account (Play Store account-deletion rule).
+      allow delete: if isOwner(uid) || isAdmin();
 
       // ---------- Staff (private to the contractor) ----------
+      // Reading and deleting always work; adding/changing data needs an active plan.
       match /staff/{staffId} {
-        allow read, write: if isOwner(uid) || isAdmin();
+        allow read, delete: if isOwner(uid) || isAdmin();
+        allow create, update: if (isOwner(uid) && planActive(uid)) || isAdmin();
       }
     }
 

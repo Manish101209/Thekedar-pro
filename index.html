@@ -129,6 +129,10 @@
           <input type="password" id="authPass" placeholder="Min 6 characters" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm font-semibold">
         </div>
 
+        <div id="forgotPassBox" class="text-right -mt-1">
+          <button type="button" onclick="sendPasswordReset()" class="text-[11px] font-bold text-sky-700 underline cursor-pointer">Forgot password?</button>
+        </div>
+
         <button type="button" onclick="submitContractorAuth()" id="btnContractorAuth" class="w-full bg-sky-600 active:bg-sky-700 text-white font-extrabold py-3 rounded-xl text-sm shadow cursor-pointer">
           Login to Dashboard
         </button>
@@ -346,6 +350,7 @@
             </select>
           </div>
           <button type="button" onclick="saveWorkerEdit()" class="w-full bg-amber-600 text-white font-extrabold py-2 rounded-lg text-xs cursor-pointer">Update Worker</button>
+          <button type="button" onclick="deleteWorker()" class="w-full bg-white border border-rose-300 text-rose-700 font-extrabold py-2 rounded-lg text-xs cursor-pointer">🗑 Delete Worker Permanently</button>
         </div>
       </div>
 
@@ -392,6 +397,15 @@
       </div>
     </div>
 
+    <div class="pt-4 pb-2 text-center space-y-2">
+      <div class="text-[11px] text-slate-500 space-x-2">
+        <a href="privacy.html" class="underline">Privacy</a>
+        <a href="terms.html" class="underline">Terms</a>
+        <a href="refund.html" class="underline">Refund</a>
+        <a href="contact.html" class="underline">Contact</a>
+      </div>
+      <button type="button" onclick="deleteMyAccount()" class="text-[11px] font-bold text-rose-600 underline cursor-pointer">Delete my account &amp; all data</button>
+    </div>
   </div>
 
   <!-- ==================== 4. STAFF PASSBOOK VIEW (ZERO MONEY / NO PAYWALL) ==================== -->
@@ -931,6 +945,55 @@
       document.getElementById('contractorApp').classList.remove('hidden');
     }
 
+    async function sendPasswordReset() {
+      const email = document.getElementById('authEmail').value.trim();
+      if (!email) return showAuthError('Pehle upar Email Address dalein, phir "Forgot password?" dabayein.');
+      try {
+        await auth.sendPasswordResetEmail(email);
+      } catch (e) {
+        if (e.code === 'auth/invalid-email') return showAuthError('Email address sahi nahi hai.');
+        // Other errors (e.g. no such user) get the same message, so emails can't be probed.
+      }
+      showAuthError('📧 Agar yeh email registered hai, to password reset link bhej diya gaya hai. Inbox/Spam check karein.');
+    }
+
+    // Play Store requires in-app account deletion. Deletes staff, passbook copies,
+    // the profile and finally the login itself.
+    async function deleteMyAccount() {
+      if (!CURRENT_USER) return;
+      if (!confirm('Aapka account, sabhi workers, haziri aur payment records HAMESHA ke liye delete ho jayenge. Yeh wapas nahi aayega.\n\nContinue?')) return;
+      const typed = prompt('Confirm karne ke liye DELETE type karein:');
+      if (typed !== 'DELETE') return showToast('Cancelled');
+      const pass = prompt('Security ke liye apna password dalein:');
+      if (!pass) return showToast('Cancelled');
+
+      try {
+        const cred = firebase.auth.EmailAuthProvider.credential(CURRENT_USER.email, pass);
+        await CURRENT_USER.reauthenticateWithCredential(cred);
+      } catch (e) {
+        return alert('Password galat hai. Account delete nahi hua.');
+      }
+
+      showToast('Deleting... please wait');
+      try {
+        const uid = CURRENT_USER.uid;
+        const snap = await db.collection('contractors').doc(uid).collection('staff').get();
+        for (const d of snap.docs) {
+          const code = d.data().passbookCode;
+          if (code) await passbookRef(code).delete().catch(() => {});
+          await d.ref.delete();
+        }
+        await db.collection('contractors').doc(uid).delete();
+        await CURRENT_USER.delete();
+      } catch (e) {
+        console.error(e);
+        return alert('Delete poora nahi hua: ' + e.message + '\nDobara try karein ya WhatsApp par contact karein.');
+      }
+      localStorage.clear();
+      alert('Aapka account aur sara data delete ho gaya hai.');
+      window.location.href = window.location.href.split('?')[0];
+    }
+
     function logoutAll() {
       localStorage.removeItem('TK_SAVED_STAFF_TOKEN');
       localStorage.removeItem('TK_PB_CODE');
@@ -1313,12 +1376,77 @@
         const badge = rec.status === 'P' ? '<span class="text-emerald-700 font-extrabold">P (Full)</span>'
           : rec.status === 'H' ? '<span class="text-amber-600 font-extrabold">½ (Half)</span>'
           : '<span class="text-rose-600 font-extrabold">A</span>';
-        return `<div class="flex justify-between text-xs bg-slate-50 p-2 rounded-lg"><span>${esc(formatDMY(d))} ${rec.site ? '• ' + esc(rec.site) : ''}</span>${badge}</div>`;
+        return `<div class="flex justify-between items-center gap-2 text-xs bg-slate-50 p-2 rounded-lg"><span class="flex-1">${esc(formatDMY(d))} ${rec.site ? '• ' + esc(rec.site) : ''}</span>${badge}<button type="button" onclick="deleteAttendance('${esc(d)}')" class="text-rose-600 font-bold px-1.5 cursor-pointer" aria-label="Delete">🗑</button></div>`;
       }).join('') || '<p class="text-xs text-slate-400 text-center py-2">No haziri records.</p>';
 
       document.getElementById('detPayList').innerHTML = pays.map(p => `
-        <div class="flex justify-between text-xs bg-slate-50 p-2 rounded-lg"><span>${esc(formatDMY(p.date))} (${esc(p.note)})</span><b class="text-sky-700">₹${esc(p.amount)}</b></div>
+        <div class="flex justify-between items-center gap-2 text-xs bg-slate-50 p-2 rounded-lg"><span class="flex-1">${esc(formatDMY(p.date))} (${esc(p.note)})</span><b class="text-sky-700">₹${esc(p.amount)}</b><button type="button" onclick="deletePayment('${esc(p.id)}')" class="text-rose-600 font-bold px-1.5 cursor-pointer" aria-label="Delete">🗑</button></div>
       `).join('') || '<p class="text-xs text-slate-400 text-center py-2">No payments.</p>';
+    }
+
+    // ==================== CORRECT MISTAKES ====================
+    async function deleteAttendance(date) {
+      const s = STAFF_LIST.find(x => x.id === ACTIVE_DETAIL_STAFF_ID);
+      if (!s || !s.attMap[date]) return;
+      if (!confirm(`${formatDMY(date)} ki haziri delete karein?`)) return;
+      try {
+        await staffRef(s.id).update(new FieldPath('attMap', date), FieldValue.delete());
+      } catch (e) {
+        console.error(e);
+        return showToast('⚠️ Delete failed. Check internet.');
+      }
+      delete s.attMap[date];
+      delete PENDING_ATT[s.id + '|' + date];
+      const idx = STAFF_LIST.findIndex(x => x.id === s.id);
+      STAFF_LIST[idx] = recomputeStaffStats(s);
+      mirrorWrite(STAFF_LIST[idx], { ['attMap.' + date]: FieldValue.delete() });
+      updateBatchBanner();
+      renderStaffCards();
+      openWorkerDetail(s.id);
+      showToast('🗑 Haziri deleted');
+    }
+
+    async function deletePayment(payId) {
+      const s = STAFF_LIST.find(x => x.id === ACTIVE_DETAIL_STAFF_ID);
+      if (!s) return;
+      const entry = s.payments.find(p => String(p.id) === String(payId));
+      if (!entry) return;
+      if (!confirm(`₹${entry.amount} (${formatDMY(entry.date)}) payment delete karein?`)) return;
+      try {
+        // arrayRemove needs the exact stored object, which is what we have.
+        await staffRef(s.id).update({ payments: FieldValue.arrayRemove(entry) });
+      } catch (e) {
+        console.error(e);
+        return showToast('⚠️ Delete failed. Check internet.');
+      }
+      s.payments = s.payments.filter(p => p !== entry);
+      const idx = STAFF_LIST.findIndex(x => x.id === s.id);
+      STAFF_LIST[idx] = recomputeStaffStats(s);
+      mirrorWrite(STAFF_LIST[idx], { payments: FieldValue.arrayRemove(entry) });
+      renderStaffCards();
+      openWorkerDetail(s.id);
+      switchDetSub('pay');
+      showToast('🗑 Payment deleted');
+    }
+
+    async function deleteWorker() {
+      const s = STAFF_LIST.find(x => x.id === ACTIVE_DETAIL_STAFF_ID);
+      if (!s) return;
+      if (!confirm(`${s.name} ka poora khata hamesha ke liye delete karein? Yeh wapas nahi aayega.\n\n(Sirf kaam chhoda hai to "Left" status use karein.)`)) return;
+      try {
+        await staffRef(s.id).delete();
+      } catch (e) {
+        console.error(e);
+        return showToast('⚠️ Delete failed. Check internet.');
+      }
+      if (s.passbookCode) passbookRef(s.passbookCode).delete().catch(err => console.error(err));
+      STAFF_LIST = STAFF_LIST.filter(x => x.id !== s.id);
+      Object.keys(PENDING_ATT).forEach(k => { if (k.startsWith(s.id + '|')) delete PENDING_ATT[k]; });
+      ACTIVE_DETAIL_STAFF_ID = null;
+      closeAllPanels();
+      updateBatchBanner();
+      renderStaffCards();
+      showToast('🗑 Worker deleted');
     }
 
     function switchDetSub(sub) {
