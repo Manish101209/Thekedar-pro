@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="theme-color" content="#0f172a">
   <title>Thekedar Khata Pro • Staff Attendance & Wage Passbook</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Built with Tailwind CLI: npm run build:css (rebuild after changing classes) -->
+  <link rel="stylesheet" href="styles.css">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
   <!-- PWA Manifest & App Icon -->
@@ -14,7 +15,8 @@
   <link rel="apple-touch-icon" href="icon.png">
 
   <!-- Razorpay Checkout SDK -->
-  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <!-- defer: only needed on the Pay tap, so a slow/blocked load doesn't hold up the app -->
+  <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
   <!-- Firebase SDKs -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -45,6 +47,7 @@
       </div>
     </div>
     <div class="flex items-center gap-1.5">
+      <span id="offlineBadge" class="hidden bg-rose-600 text-white text-[10px] font-extrabold px-2 py-1 rounded-lg">📴 Offline</span>
       <button type="button" onclick="toggleLanguage()" id="langToggleBtn" class="bg-slate-800 border border-slate-700 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg text-amber-300 cursor-pointer">
         EN / हिं
       </button>
@@ -493,6 +496,42 @@
     const FieldPath = firebase.firestore.FieldPath;
     const FieldValue = firebase.firestore.FieldValue;
 
+    // ==================== OFFLINE MODE ====================
+    // Keeps a copy of the data on the phone. Haziri/payments saved without internet
+    // are stored locally and sent automatically when the network comes back.
+    db.enablePersistence({ synchronizeTabs: true }).catch(err => {
+      console.warn('Offline mode unavailable:', err.code); // e.g. private browsing / old browser
+    });
+
+    // Firestore only resolves a write when the server confirms it, which never happens
+    // offline. Wait a few seconds; if still no answer, the write is safely queued on
+    // the phone, so treat it as saved. A later server rejection is shown as a toast.
+    const SYNC_WAIT_MS = 6000;
+    async function commitOrQueue(writePromise, label) {
+      let timer, timedOut = false;
+      const queued = new Promise(resolve => { timer = setTimeout(() => { timedOut = true; resolve('queued'); }, SYNC_WAIT_MS); });
+      writePromise.catch(err => {
+        // Before the timeout the caller's own catch shows the error; after it, nobody is waiting.
+        if (!timedOut) return;
+        console.error(label, err);
+        showToast('⚠️ ' + label + ' sync nahi hua: ' + (err.code || err.message));
+      });
+      const result = await Promise.race([writePromise.then(() => 'saved'), queued]);
+      clearTimeout(timer);
+      return result; // 'saved' or 'queued' (throws if rejected before the timeout)
+    }
+
+    function savedToast(result, msg) {
+      showToast(result === 'queued' ? '📴 Offline saved — internet aane par sync hoga' : msg);
+    }
+
+    function updateOnlineBadge() {
+      const el = document.getElementById('offlineBadge');
+      if (el) el.classList.toggle('hidden', navigator.onLine);
+    }
+    window.addEventListener('online', () => { updateOnlineBadge(); showToast('🌐 Online — syncing...'); });
+    window.addEventListener('offline', updateOnlineBadge);
+
     // Escape any user-entered text before putting it into innerHTML.
     function esc(v) {
       return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -682,6 +721,7 @@
 
     // ==================== STARTUP & MAGIC LINK AUTO-LOGIN ====================
     window.addEventListener('DOMContentLoaded', async () => {
+      updateOnlineBadge();
       const today = getTodayISO();
       document.getElementById('attDate').value = today;
       document.getElementById('payDate').value = today;
@@ -1097,8 +1137,9 @@
       btn.disabled = true;
       let staff;
       try {
-        const ref = await db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').add(newDoc);
+        const ref = db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').doc();
         staff = { id: ref.id, ...newDoc };
+        await commitOrQueue(ref.set(newDoc), 'Worker');
       } catch (e) {
         console.error(e);
         btn.disabled = false;
@@ -1191,9 +1232,9 @@
       });
 
       try {
-        await batch.commit();
+        const result = await commitOrQueue(batch.commit(), 'Haziri');
         PENDING_ATT = {};
-        showToast('✅ Haziri Saved!');
+        savedToast(result, '✅ Haziri Saved!');
         mirrors.forEach(([s, data]) => mirrorWrite(s, data)); // best-effort, not awaited
       } catch (e) {
         console.error(e);
@@ -1296,9 +1337,10 @@
       const entry = { id: 'PAY_' + Date.now(), date, amount, note };
       const btn = document.getElementById('btnSavePay');
       btn.disabled = true;
+      let payResult;
       try {
         // arrayUnion adds one entry instead of overwriting the whole list.
-        await staffRef(staffId).update({ payments: FieldValue.arrayUnion(entry) });
+        payResult = await commitOrQueue(staffRef(staffId).update({ payments: FieldValue.arrayUnion(entry) }), 'Payment');
       } catch (e) {
         console.error(e);
         return showToast('⚠️ Payment not saved. Check internet.');
@@ -1311,7 +1353,7 @@
       mirrorWrite(STAFF_LIST[idx], { payments: FieldValue.arrayUnion(entry) });
       closeAllPanels();
       renderStaffCards();
-      showToast('✅ Payment Saved!');
+      savedToast(payResult, '✅ Payment Saved!');
     }
 
     // ==================== WORKER DETAIL, WHATSAPP SLIP & MAGIC LINK ====================
@@ -1390,7 +1432,7 @@
       if (!s || !s.attMap[date]) return;
       if (!confirm(`${formatDMY(date)} ki haziri delete karein?`)) return;
       try {
-        await staffRef(s.id).update(new FieldPath('attMap', date), FieldValue.delete());
+        await commitOrQueue(staffRef(s.id).update(new FieldPath('attMap', date), FieldValue.delete()), 'Haziri delete');
       } catch (e) {
         console.error(e);
         return showToast('⚠️ Delete failed. Check internet.');
@@ -1414,7 +1456,7 @@
       if (!confirm(`₹${entry.amount} (${formatDMY(entry.date)}) payment delete karein?`)) return;
       try {
         // arrayRemove needs the exact stored object, which is what we have.
-        await staffRef(s.id).update({ payments: FieldValue.arrayRemove(entry) });
+        await commitOrQueue(staffRef(s.id).update({ payments: FieldValue.arrayRemove(entry) }), 'Payment delete');
       } catch (e) {
         console.error(e);
         return showToast('⚠️ Delete failed. Check internet.');
@@ -1434,7 +1476,7 @@
       if (!s) return;
       if (!confirm(`${s.name} ka poora khata hamesha ke liye delete karein? Yeh wapas nahi aayega.\n\n(Sirf kaam chhoda hai to "Left" status use karein.)`)) return;
       try {
-        await staffRef(s.id).delete();
+        await commitOrQueue(staffRef(s.id).delete(), 'Worker delete');
       } catch (e) {
         console.error(e);
         return showToast('⚠️ Delete failed. Check internet.');
@@ -1493,7 +1535,7 @@
 
       const s = STAFF_LIST[idx];
       try {
-        await staffRef(s.id).update({ name, rate, activeStatus });
+        await commitOrQueue(staffRef(s.id).update({ name, rate, activeStatus }), 'Worker update');
       } catch (e) {
         console.error(e);
         return showToast('⚠️ Update failed. Check internet.');
