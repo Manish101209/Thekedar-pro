@@ -20,6 +20,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
 
   <style>
     body { font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
@@ -135,9 +136,9 @@
 
       <!-- STAFF PASSBOOK PIN FORM -->
       <div id="staffAuthForm" class="hidden space-y-3 text-center">
-        <p class="text-xs text-slate-500">Apne Thekedar se mila <b>Passbook Link</b> kholein ya <b>6-Digit PIN</b> dalein:</p>
-        <input type="tel" id="staffPinLoginInput" maxlength="6" placeholder="••••••" class="w-full text-center text-2xl tracking-[0.4em] font-extrabold bg-slate-50 border-2 border-slate-300 rounded-xl p-3">
-        <button type="button" onclick="loginStaffWithPin()" id="btnStaffPinLogin" class="w-full bg-emerald-600 text-white font-extrabold py-3 rounded-xl text-sm shadow cursor-pointer">
+        <p class="text-xs text-slate-500">Apne Thekedar se mila <b>Passbook Link</b> kholein ya <b>8-Akshar Passbook Code</b> dalein:</p>
+        <input type="text" id="staffPinLoginInput" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABCD2345" class="w-full text-center text-2xl tracking-[0.3em] uppercase font-extrabold bg-slate-50 border-2 border-slate-300 rounded-xl p-3">
+        <button type="button" onclick="loginStaffWithCode()" id="btnStaffPinLogin" class="w-full bg-emerald-600 text-white font-extrabold py-3 rounded-xl text-sm shadow cursor-pointer">
           Open My Passbook
         </button>
       </div>
@@ -160,7 +161,7 @@
             <div class="text-2xl font-extrabold text-slate-900 mt-1">₹149<span class="text-xs font-normal text-slate-500">/mo</span></div>
             <div class="text-[10px] text-slate-500 mt-1">30 Days Full Access</div>
           </div>
-          <button type="button" onclick="startRazorpayCheckout(149, 30)" class="mt-3 w-full bg-slate-900 active:bg-slate-800 text-white text-xs font-extrabold py-2.5 rounded-xl shadow cursor-pointer">
+          <button type="button" onclick="startRazorpayCheckout('monthly')" class="mt-3 w-full bg-slate-900 active:bg-slate-800 text-white text-xs font-extrabold py-2.5 rounded-xl shadow cursor-pointer">
             Pay ₹149 (QR/UPI) →
           </button>
         </div>
@@ -172,7 +173,7 @@
             <div class="text-2xl font-extrabold text-emerald-700 mt-1">₹799<span class="text-xs font-normal text-slate-600">/yr</span></div>
             <div class="text-[10px] text-emerald-700 font-semibold mt-1">Only ₹66/month!</div>
           </div>
-          <button type="button" onclick="startRazorpayCheckout(799, 365)" class="mt-3 w-full bg-emerald-600 active:bg-emerald-700 text-white text-xs font-extrabold py-2.5 rounded-xl shadow cursor-pointer">
+          <button type="button" onclick="startRazorpayCheckout('yearly')" class="mt-3 w-full bg-emerald-600 active:bg-emerald-700 text-white text-xs font-extrabold py-2.5 rounded-xl shadow cursor-pointer">
             Pay ₹799 (QR/UPI) →
           </button>
         </div>
@@ -401,7 +402,7 @@
       <h2 class="text-xl font-extrabold" id="pbWorkerName">Worker Name</h2>
       <p class="text-xs text-slate-300" id="pbWorkerRate">Daily Rate: ₹0</p>
       <div class="inline-block bg-white/10 text-amber-300 text-[11px] font-bold px-3 py-1 rounded-full mt-1">
-        PIN Saved on Device ✓
+        Passbook Saved on Device ✓
       </div>
     </div>
 
@@ -474,13 +475,23 @@
     firebase.initializeApp(firebaseConfig);
     const auth = firebase.auth();
     const db = firebase.firestore();
+    const fns = firebase.app().functions('asia-south1');
+    const FieldPath = firebase.firestore.FieldPath;
+    const FieldValue = firebase.firestore.FieldValue;
 
-    // ==================== RAZORPAY IN-APP CHECKOUT ====================
-    function startRazorpayCheckout(amountINR, addDays) {
+    // Escape any user-entered text before putting it into innerHTML.
+    function esc(v) {
+      return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    // ==================== RAZORPAY CHECKOUT (SERVER-VERIFIED) ====================
+    // Order is created and the payment signature is verified by Cloud Functions
+    // (functions/index.js). The browser can no longer set validUntil itself.
+    let CHECKOUT_BUSY = false;
+
+    async function startRazorpayCheckout(planKey) {
       if (!CURRENT_USER) return alert('Please login first.');
-      if (!RAZORPAY_KEY_ID || RAZORPAY_KEY_ID === 'YOUR_RAZORPAY_KEY_ID') {
-        return alert('Please paste your Razorpay Key ID in index.html first.');
-      }
+      if (CHECKOUT_BUSY) return;
 
       // Play Store (TWA) Billing Policy Safe Check
       const isTWA = document.referrer.includes('android-app://');
@@ -489,12 +500,25 @@
         return;
       }
 
-      const planLabel = addDays === 365 ? '1 Year Pro Plan (₹799)' : '1 Month Pro Plan (₹149)';
+      const planLabel = planKey === 'yearly' ? '1 Year Pro Plan (₹799)' : '1 Month Pro Plan (₹149)';
+      const days = planKey === 'yearly' ? 365 : 30;
+
+      CHECKOUT_BUSY = true;
+      showToast('Opening payment...');
+      let order;
+      try {
+        const res = await fns.httpsCallable('createOrder')({ plan: planKey });
+        order = res.data;
+      } catch (err) {
+        CHECKOUT_BUSY = false;
+        return alert('Payment could not start: ' + (err.message || err));
+      }
 
       const options = {
-        key: RAZORPAY_KEY_ID,
-        amount: amountINR * 100,
-        currency: "INR",
+        key: order.keyId || RAZORPAY_KEY_ID,
+        order_id: order.orderId,
+        amount: order.amount,
+        currency: order.currency || "INR",
         name: "Thekedar Khata Pro",
         description: planLabel,
         image: "https://manish101209.github.io/Thekedar-pro/icon.png",
@@ -503,32 +527,35 @@
           email: CURRENT_USER.email
         },
         theme: { color: "#059669" },
+        modal: { ondismiss: () => { CHECKOUT_BUSY = false; } },
         handler: async function (response) {
+          showToast('Verifying payment...');
           try {
-            const baseTime = Math.max(Date.now(), CONTRACTOR_PROFILE?.validUntil || 0);
-            const newExpiry = baseTime + (addDays * 86400000);
-
-            await db.collection('contractors').doc(CURRENT_USER.uid).update({
-              validUntil: newExpiry,
-              plan: 'rzp_' + amountINR,
-              lastPaymentId: response.razorpay_payment_id,
-              lastPaidAt: Date.now()
+            await fns.httpsCallable('verifyPayment')({
+              orderId: response.razorpay_order_id,
+              paymentId: response.razorpay_payment_id,
+              signature: response.razorpay_signature
             });
-
-            showToast(`🎉 Payment Done! ${addDays} Days Activated!`);
+            showToast(`🎉 Payment Done! ${days} Days Activated!`);
             setTimeout(() => location.reload(), 1200);
           } catch (err) {
-            alert('Payment received (ID: ' + response.razorpay_payment_id + '). Refreshing app...');
-            location.reload();
+            CHECKOUT_BUSY = false;
+            alert('Payment received (ID: ' + response.razorpay_payment_id + ') but verification failed: ' + (err.message || err) + '\nPlease send this ID on WhatsApp for help.');
           }
         }
       };
 
-      const rzp = new Razorpay(options);
-      rzp.on('payment.failed', function (resp) {
-        alert('Payment Failed: ' + resp.error.description);
-      });
-      rzp.open();
+      try {
+        const rzp = new Razorpay(options);
+        rzp.on('payment.failed', function (resp) {
+          CHECKOUT_BUSY = false;
+          alert('Payment Failed: ' + resp.error.description);
+        });
+        rzp.open();
+      } catch (err) {
+        CHECKOUT_BUSY = false;
+        alert('Payment window could not open. Check internet or disable ad-blocker, then try again.');
+      }
     }
 
     // ==================== PWA INSTALL PROMPT ====================
@@ -604,11 +631,26 @@
     let PASSBOOK_STAFF_DATA = null;
     let PASSBOOK_CONTRACTOR_NAME = "";
     let AUTH_MODE = 'login';
+    let SIGNUP_DONE = null;
 
     function getTodayISO() {
       const now = new Date();
-      const ist = new Date(now.getTime() + (5.5 * 3600000) + (now.getTimezoneOffset() * 60000));
+      // toISOString() is always UTC, so shifting by +5:30 gives the IST calendar date.
+      const ist = new Date(now.getTime() + (5.5 * 3600000));
       return ist.toISOString().split('T')[0];
+    }
+
+    // Plan end in ms. New trials store only createdAt (server time) → trial = createdAt + 7 days.
+    function planExpiry(p) {
+      if (!p) return 0;
+      if (Number(p.validUntil)) return Number(p.validUntil);
+      const created = p.createdAt && typeof p.createdAt.toMillis === 'function' ? p.createdAt.toMillis() : Number(p.createdAt) || 0;
+      return p.plan === 'trial' && created ? created + 7 * 86400000 : 0;
+    }
+
+    // Newest payment first, whatever order Firestore stored them in.
+    function byNewestPayment(a, b) {
+      return String(b.date || '').localeCompare(String(a.date || '')) || String(b.id || '').localeCompare(String(a.id || ''));
     }
 
     function formatDMY(iso) {
@@ -632,18 +674,118 @@
       document.getElementById('reportDateInput').value = today;
 
       const params = new URLSearchParams(window.location.search);
-      const magicToken = params.get('staff');
-      const savedStaffToken = localStorage.getItem('TK_SAVED_STAFF_TOKEN');
+      const linkCode = params.get('pb');
+      const oldLink = params.get('staff');
+      localStorage.removeItem('TK_SAVED_STAFF_TOKEN'); // old PIN-based token, no longer valid
+      const savedCode = localStorage.getItem('TK_PB_CODE');
 
-      if (magicToken) {
-        localStorage.setItem('TK_SAVED_STAFF_TOKEN', magicToken);
-        await openMagicStaffPassbook(magicToken);
-        return;
-      } else if (savedStaffToken) {
-        await openMagicStaffPassbook(savedStaffToken);
-        return;
+      if (linkCode) {
+        await openPassbookByCode(linkCode, true);
+      } else if (oldLink) {
+        switchLoginRole('staff');
+        showAuthError('Yeh passbook link purana hai. Apne Thekedar se naya link maangein.');
+      } else if (savedCode) {
+        await openPassbookByCode(savedCode, false);
       }
     });
+
+    function showAuthError(msg) {
+      const errEl = document.getElementById('authErrorMsg');
+      errEl.innerText = msg;
+      errEl.classList.remove('hidden');
+    }
+
+    // ==================== PASSBOOK CODES ====================
+    // 8 random chars from a 32-letter alphabet (no 0/O/1/I) = ~1 trillion combinations.
+    const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    function newPassbookCode() {
+      const bytes = new Uint8Array(8);
+      crypto.getRandomValues(bytes);
+      return Array.from(bytes, b => CODE_ALPHABET[b % 32]).join('');
+    }
+
+    function passbookRef(code) {
+      return db.collection('passbooks').doc(code);
+    }
+
+    function staffRef(staffId) {
+      return db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').doc(staffId);
+    }
+
+    // Public copy of one worker's khata (no phone number). Read-only for the worker.
+    function passbookPayload(s) {
+      return {
+        ownerUid: CURRENT_USER.uid,
+        staffId: s.id,
+        company: CONTRACTOR_PROFILE?.company || 'Contractor Passbook',
+        name: s.name,
+        rate: s.rate,
+        openingBal: Number(s.openingBal) || 0,
+        activeStatus: s.activeStatus || 'ACTIVE',
+        attMap: s.attMap || {},
+        payments: s.payments || []
+      };
+    }
+
+    // Creates the passbook code inside a transaction on the staff doc, so two phones
+    // migrating at once can't give one worker two codes. Retries if a code is already
+    // taken (rules reject overwriting another contractor's code).
+    async function createPassbookFor(s) {
+      for (let i = 0; i < 5; i++) {
+        const code = newPassbookCode();
+        try {
+          const finalCode = await db.runTransaction(async tx => {
+            const snap = await tx.get(staffRef(s.id));
+            const existing = snap.exists ? snap.data().passbookCode : null;
+            if (existing) return existing;
+            tx.set(passbookRef(code), passbookPayload(s));
+            tx.update(staffRef(s.id), { passbookCode: code });
+            return code;
+          });
+          s.passbookCode = finalCode;
+          return finalCode;
+        } catch (e) {
+          if (e.code !== 'permission-denied') throw e;
+        }
+      }
+      throw new Error('Could not create passbook code');
+    }
+
+    // Best-effort update of a worker's public passbook copy. Runs AFTER the staff doc
+    // is saved, so a broken copy never blocks attendance/payments. If the small update
+    // fails (e.g. the copy is missing), rewrite the whole copy from local data.
+    async function mirrorWrite(s, data) {
+      if (!s.passbookCode) return; // re-synced on next load
+      try {
+        await passbookRef(s.passbookCode).update(data);
+      } catch (e) {
+        try { await passbookRef(s.passbookCode).set(passbookPayload(s)); }
+        catch (e2) { console.error('Passbook copy update failed', s.id, e2); }
+      }
+    }
+
+    function stableJson(v) {
+      if (Array.isArray(v)) return '[' + v.map(stableJson).join(',') + ']';
+      if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + stableJson(v[k])).join(',') + '}';
+      return JSON.stringify(v ?? null);
+    }
+
+    // On load, fix any passbook copy that drifted from the staff doc (writes from an old
+    // app version, or a phone that hadn't seen the code yet).
+    async function resyncMirrors(list) {
+      for (const s of list) {
+        if (!s.passbookCode) continue;
+        try {
+          const want = passbookPayload(s);
+          const snap = await passbookRef(s.passbookCode).get();
+          if (!snap.exists || stableJson(snap.data()) !== stableJson(want)) {
+            await passbookRef(s.passbookCode).set(want);
+          }
+        } catch (e) {
+          console.error('Passbook resync failed', s.id, e);
+        }
+      }
+    }
 
     function switchLoginRole(role) {
       document.getElementById('authErrorMsg').classList.add('hidden');
@@ -696,11 +838,18 @@
 
       try {
         if (AUTH_MODE === 'signup') {
-          const cred = await auth.createUserWithEmailAndPassword(email, pass);
-          const trialEnd = Date.now() + (7 * 86400000);
-          await db.collection('contractors').doc(cred.user.uid).set({
-            email, company, category, createdAt: Date.now(), validUntil: trialEnd, plan: 'trial'
-          });
+          // The auth listener waits on this so it doesn't write a default profile first.
+          let finishSignup;
+          SIGNUP_DONE = new Promise(r => { finishSignup = r; });
+          try {
+            const cred = await auth.createUserWithEmailAndPassword(email, pass);
+            // Trial length comes from the server clock (createdAt + 7 days), not the phone's clock.
+            await db.collection('contractors').doc(cred.user.uid).set({
+              email, company, category, createdAt: FieldValue.serverTimestamp(), plan: 'trial'
+            });
+          } finally {
+            finishSignup();
+          }
         } else {
           await auth.signInWithEmailAndPassword(email, pass);
         }
@@ -715,18 +864,31 @@
     auth.onAuthStateChanged(async (user) => {
       if (!user) return;
       localStorage.removeItem('TK_SAVED_STAFF_TOKEN');
+      localStorage.removeItem('TK_PB_CODE');
       CURRENT_USER = user;
+      if (SIGNUP_DONE) { await SIGNUP_DONE; SIGNUP_DONE = null; }
 
-      const doc = await db.collection('contractors').doc(user.uid).get();
-      if (!doc.exists) {
-        CONTRACTOR_PROFILE = { email: user.email, company: 'My Business', validUntil: Date.now() + (7 * 86400000), plan: 'trial' };
-        await db.collection('contractors').doc(user.uid).set(CONTRACTOR_PROFILE);
-      } else {
+      try {
+        const ref = db.collection('contractors').doc(user.uid);
+        let doc = await ref.get();
+        if (!doc.exists) {
+          await ref.set({ email: user.email, company: 'My Business', createdAt: FieldValue.serverTimestamp(), plan: 'trial' });
+          doc = await ref.get();
+        }
         CONTRACTOR_PROFILE = doc.data();
+      } catch (e) {
+        console.error(e);
+        document.getElementById('logoutBtn').classList.remove('hidden');
+        showAuthError('Account load nahi hua: ' + e.message + ' — Internet check karein, ya Exit dabakar dobara login karein.');
+        return;
       }
 
       const isAdmin = user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase();
-      const daysLeft = Math.ceil((CONTRACTOR_PROFILE.validUntil - Date.now()) / 86400000);
+      if (isAdmin && !user.emailVerified) {
+        user.sendEmailVerification().catch(() => {});
+        showToast('📧 Admin: verify your email (link sent), then log in again');
+      }
+      const daysLeft = Math.ceil((planExpiry(CONTRACTOR_PROFILE) - Date.now()) / 86400000);
 
       document.getElementById('logoutBtn').classList.remove('hidden');
       document.getElementById('headerTitle').innerText = CONTRACTOR_PROFILE.company;
@@ -771,15 +933,33 @@
 
     function logoutAll() {
       localStorage.removeItem('TK_SAVED_STAFF_TOKEN');
+      localStorage.removeItem('TK_PB_CODE');
       if (CURRENT_USER) auth.signOut();
       window.location.href = window.location.href.split('?')[0];
     }
 
     // ==================== LOAD & CALCULATE CONTRACTOR STAFF ====================
     async function loadContractorStaff() {
-      const snap = await db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').get();
-      STAFF_LIST = snap.docs.map(d => recomputeStaffStats({ id: d.id, ...d.data() }));
+      try {
+        const snap = await db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').get();
+        STAFF_LIST = snap.docs.map(d => recomputeStaffStats({ id: d.id, ...d.data() }));
+      } catch (e) {
+        console.error(e);
+        return showToast('⚠️ Could not load staff. Check internet.');
+      }
       renderStaffCards();
+
+      // Repair drifted passbook copies in the background.
+      resyncMirrors(STAFF_LIST.filter(s => s.passbookCode));
+
+      // One-time migration: workers from the old PIN system get a secure passbook code.
+      const missing = STAFF_LIST.filter(s => !s.passbookCode);
+      if (missing.length) {
+        for (const s of missing) {
+          try { await createPassbookFor(s); } catch (e) { console.error('Passbook migrate failed', s.id, e); }
+        }
+        showToast('🔐 Passbook links updated — please resend links to workers');
+      }
     }
 
     function recomputeStaffStats(s) {
@@ -845,42 +1025,66 @@
       if (initType === 'DUE') openingBal = initAmt;
       else if (initType === 'ADVANCE') openingBal = -initAmt;
 
-      const pin = String(Math.floor(100000 + Math.random() * 900000));
       const newDoc = {
-        name, phone, rate, pin, openingBal,
+        name, phone, rate, openingBal,
         activeStatus: 'ACTIVE', attMap: {}, payments: [], createdAt: Date.now()
       };
 
-      const ref = await db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').add(newDoc);
-      await db.collection('pin_index').doc(pin).set({ contractorUid: CURRENT_USER.uid, staffId: ref.id });
+      const btn = document.getElementById('btnCreateStaff');
+      btn.disabled = true;
+      let staff;
+      try {
+        const ref = await db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').add(newDoc);
+        staff = { id: ref.id, ...newDoc };
+      } catch (e) {
+        console.error(e);
+        btn.disabled = false;
+        return showToast('⚠️ Save failed. Check internet and try again.');
+      }
+      btn.disabled = false;
 
-      STAFF_LIST.push(recomputeStaffStats({ id: ref.id, ...newDoc }));
+      // Worker is saved now — never ask to retry (that would add a duplicate).
+      let doneMsg = '✅ Staff Added!';
+      try {
+        await createPassbookFor(staff);
+      } catch (e) {
+        console.error(e);
+        doneMsg = '✅ Worker saved, passbook link will be created on next open';
+      }
+
+      STAFF_LIST.push(recomputeStaffStats(staff));
       document.getElementById('newStName').value = '';
       document.getElementById('newStPhone').value = '';
       document.getElementById('newStRate').value = '';
       document.getElementById('newStInitAmt').value = '';
       closeAllPanels();
       renderStaffCards();
-      showToast('✅ Staff Added!');
+      showToast(doneMsg);
     }
 
     // ==================== ATTENDANCE (P / ½ / A) & BATCH SAVE ====================
+    // Unsaved marks are kept per staff+date, so changing the date doesn't lose them.
     function onAttDateChange() {
-      PENDING_ATT = {};
       updateBatchBanner();
       renderStaffCards();
     }
 
+    function hasPending(staffId) {
+      return Object.keys(PENDING_ATT).some(k => k.startsWith(staffId + '|'));
+    }
+
     function toggleAttendanceLocal(staffId, status) {
       const date = document.getElementById('attDate').value;
+      if (!date) return showToast('⚠️ Select a date first');
       const site = document.getElementById('attSite').value.trim();
       const idx = STAFF_LIST.findIndex(s => s.id === staffId);
       if (idx === -1) return;
 
       const s = STAFF_LIST[idx];
-      s.attMap[date] = { status, rate: s.rate, site };
+      const rec = { status, rate: s.rate, site };
+      s.attMap[date] = rec;
       STAFF_LIST[idx] = recomputeStaffStats(s);
-      PENDING_ATT[staffId] = true;
+      PENDING_ATT[staffId + '|' + date] = rec;
 
       updateBatchBanner();
       renderStaffCards();
@@ -898,7 +1102,7 @@
       const banner = document.getElementById('batchSaveBanner');
       if (count > 0) {
         banner.classList.remove('hidden');
-        document.getElementById('unsavedCountText').innerText = `${count} Staff Haziri Unsaved`;
+        document.getElementById('unsavedCountText').innerText = `${count} Haziri Entries Unsaved`;
       } else {
         banner.classList.add('hidden');
       }
@@ -910,21 +1114,32 @@
       const btn = document.getElementById('btnSaveBatch');
       btn.innerText = 'Saving...'; btn.disabled = true;
 
+      // Write only the changed day (attMap.<date>), never the whole map,
+      // so two phones saving different days don't erase each other.
       const batch = db.batch();
-      ids.forEach(id => {
+      const mirrors = [];
+      ids.forEach(key => {
+        const [id, date] = key.split('|');
         const s = STAFF_LIST.find(x => x.id === id);
-        if (s) {
-          const ref = db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').doc(id);
-          batch.update(ref, { attMap: s.attMap });
-        }
+        if (!s) return;
+        const rec = PENDING_ATT[key];
+        batch.update(staffRef(id), new FieldPath('attMap', date), rec);
+        mirrors.push([s, { ['attMap.' + date]: rec }]);
       });
 
-      await batch.commit();
-      PENDING_ATT = {};
-      btn.innerText = '💾 Save Haziri'; btn.disabled = false;
-      updateBatchBanner();
-      renderStaffCards();
-      showToast('✅ Haziri Saved!');
+      try {
+        await batch.commit();
+        PENDING_ATT = {};
+        showToast('✅ Haziri Saved!');
+        mirrors.forEach(([s, data]) => mirrorWrite(s, data)); // best-effort, not awaited
+      } catch (e) {
+        console.error(e);
+        showToast('⚠️ Save failed. Check internet and tap Save again.');
+      } finally {
+        btn.innerText = '💾 Save Haziri'; btn.disabled = false;
+        updateBatchBanner();
+        renderStaffCards();
+      }
     }
 
     function renderStaffCards() {
@@ -966,11 +1181,11 @@
             <div class="flex justify-between items-center gap-2">
               <div onclick="openWorkerDetail('${s.id}')" class="flex-1 cursor-pointer">
                 <div class="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
-                  ${s.name}
-                  ${PENDING_ATT[s.id] ? '<span class="w-2 h-2 rounded-full bg-amber-500"></span>' : ''}
+                  ${esc(s.name)}
+                  ${hasPending(s.id) ? '<span class="w-2 h-2 rounded-full bg-amber-500"></span>' : ''}
                 </div>
-                <div class="text-[11px] text-slate-500">Rate: <b>₹${s.rate}</b> • Days: <b>${s.presentDays}</b></div>
-                ${rec.site ? `<span class="inline-block mt-1 bg-indigo-50 text-indigo-700 text-[10px] font-bold px-2 py-0.5 rounded">📍 ${rec.site}</span>` : ''}
+                <div class="text-[11px] text-slate-500">Rate: <b>₹${esc(s.rate)}</b> • Days: <b>${s.presentDays}</b></div>
+                ${rec.site ? `<span class="inline-block mt-1 bg-indigo-50 text-indigo-700 text-[10px] font-bold px-2 py-0.5 rounded">📍 ${esc(rec.site)}</span>` : ''}
               </div>
 
               <div class="flex gap-1.5 shrink-0">
@@ -1015,10 +1230,22 @@
       if (idx === -1) return;
 
       const s = STAFF_LIST[idx];
-      s.payments.unshift({ id: 'PAY_' + Date.now(), date, amount, note });
-      await db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').doc(staffId).update({ payments: s.payments });
+      const entry = { id: 'PAY_' + Date.now(), date, amount, note };
+      const btn = document.getElementById('btnSavePay');
+      btn.disabled = true;
+      try {
+        // arrayUnion adds one entry instead of overwriting the whole list.
+        await staffRef(staffId).update({ payments: FieldValue.arrayUnion(entry) });
+      } catch (e) {
+        console.error(e);
+        return showToast('⚠️ Payment not saved. Check internet.');
+      } finally {
+        btn.disabled = false;
+      }
 
+      s.payments.unshift(entry);
       STAFF_LIST[idx] = recomputeStaffStats(s);
+      mirrorWrite(STAFF_LIST[idx], { payments: FieldValue.arrayUnion(entry) });
       closeAllPanels();
       renderStaffCards();
       showToast('✅ Payment Saved!');
@@ -1032,7 +1259,7 @@
       ACTIVE_DETAIL_STAFF_ID = staffId;
 
       document.getElementById('detName').innerText = s.name;
-      document.getElementById('detSub').innerText = `Rate: ₹${s.rate}/day • Passbook PIN: ${s.pin}`;
+      document.getElementById('detSub').innerText = `Rate: ₹${s.rate}/day • Passbook Code: ${s.passbookCode || '(creating...)'}`;
 
       document.getElementById('detStatsGrid').innerHTML = `
         <div class="bg-slate-50 p-2 rounded-xl border border-slate-200"><div class="text-[9px] font-bold text-slate-500">DAYS</div><div class="text-xs font-black">${s.presentDays}</div></div>
@@ -1046,7 +1273,7 @@
       s.payments.forEach(p => months.add(p.date.slice(0, 7)));
 
       const mSel = document.getElementById('detMonthSelect');
-      mSel.innerHTML = Array.from(months).sort().reverse().map(m => `<option value="${m}">${m}</option>`).join('') + '<option value="ALL">All Time</option>';
+      mSel.innerHTML = Array.from(months).sort().reverse().map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('') + '<option value="ALL">All Time</option>';
 
       document.getElementById('editName').value = s.name;
       document.getElementById('editRate').value = s.rate;
@@ -1072,7 +1299,7 @@
         else if (rec.status === 'H') { mDays += 0.5; mEarned += Math.round(r * 0.5); }
       });
 
-      const pays = s.payments.filter(p => ym === 'ALL' || p.date.startsWith(ym));
+      const pays = s.payments.filter(p => ym === 'ALL' || p.date.startsWith(ym)).sort(byNewestPayment);
       const mPaid = pays.reduce((sum, p) => sum + Number(p.amount), 0);
 
       document.getElementById('detLedgerSummary').innerHTML = `
@@ -1086,11 +1313,11 @@
         const badge = rec.status === 'P' ? '<span class="text-emerald-700 font-extrabold">P (Full)</span>'
           : rec.status === 'H' ? '<span class="text-amber-600 font-extrabold">½ (Half)</span>'
           : '<span class="text-rose-600 font-extrabold">A</span>';
-        return `<div class="flex justify-between text-xs bg-slate-50 p-2 rounded-lg"><span>${formatDMY(d)} ${rec.site ? '• ' + rec.site : ''}</span>${badge}</div>`;
+        return `<div class="flex justify-between text-xs bg-slate-50 p-2 rounded-lg"><span>${esc(formatDMY(d))} ${rec.site ? '• ' + esc(rec.site) : ''}</span>${badge}</div>`;
       }).join('') || '<p class="text-xs text-slate-400 text-center py-2">No haziri records.</p>';
 
       document.getElementById('detPayList').innerHTML = pays.map(p => `
-        <div class="flex justify-between text-xs bg-slate-50 p-2 rounded-lg"><span>${formatDMY(p.date)} (${p.note})</span><b class="text-sky-700">₹${p.amount}</b></div>
+        <div class="flex justify-between text-xs bg-slate-50 p-2 rounded-lg"><span>${esc(formatDMY(p.date))} (${esc(p.note)})</span><b class="text-sky-700">₹${esc(p.amount)}</b></div>
       `).join('') || '<p class="text-xs text-slate-400 text-center py-2">No payments.</p>';
     }
 
@@ -1102,21 +1329,25 @@
     }
 
     function getStaffMagicUrl(s) {
-      const base = window.location.href.split('?')[0];
-      return `${base}?staff=${CURRENT_USER.uid}_${s.pin}`;
+      const base = window.location.href.split('?')[0].split('#')[0];
+      return `${base}?pb=${encodeURIComponent(s.passbookCode)}`;
     }
 
     function copyStaffMagicLink() {
       const s = STAFF_LIST.find(x => x.id === ACTIVE_DETAIL_STAFF_ID);
       if (!s) return;
+      if (!s.passbookCode) return showToast('⏳ Passbook code not ready, reopen app');
       const url = getStaffMagicUrl(s);
-      navigator.clipboard.writeText(url);
-      showToast('🔗 Passbook Link Copied!');
+      navigator.clipboard.writeText(url).then(
+        () => showToast('🔗 Passbook Link Copied!'),
+        () => prompt('Copy this link:', url)
+      );
     }
 
     function sendWhatsAppHisabSlip() {
       const s = STAFF_LIST.find(x => x.id === ACTIVE_DETAIL_STAFF_ID);
       if (!s) return;
+      if (!s.passbookCode) return showToast('⏳ Passbook code not ready, reopen app');
       const link = getStaffMagicUrl(s);
       const balLine = s.balance >= 0 ? `Baaki (Lena Hai): *₹${s.balance}*` : `Advance (Udhaar): *₹${Math.abs(s.balance)}*`;
       const text = `*📒 DIGITAL PASSBOOK: ${s.name}*\nContractor: ${CONTRACTOR_PROFILE.company}\n\n✅ Total Haziri: *${s.presentDays} Days*\n💰 Total Kamai: *₹${s.totalEarned}*\n💸 Total Paid: *₹${s.totalPaid}*\n📌 ${balLine}\n\nApna live hisab aur app download karne ke liye link kholein:\n${link}`;
@@ -1130,16 +1361,21 @@
       const name = document.getElementById('editName').value.trim();
       const rate = Number(document.getElementById('editRate').value);
       const activeStatus = document.getElementById('editStatus').value;
-      if (!name || rate <= 0) return;
+      if (!name || rate <= 0) return showToast('⚠️ Name and Rate required!');
 
-      STAFF_LIST[idx].name = name;
-      STAFF_LIST[idx].rate = rate;
-      STAFF_LIST[idx].activeStatus = activeStatus;
-      STAFF_LIST[idx] = recomputeStaffStats(STAFF_LIST[idx]);
+      const s = STAFF_LIST[idx];
+      try {
+        await staffRef(s.id).update({ name, rate, activeStatus });
+      } catch (e) {
+        console.error(e);
+        return showToast('⚠️ Update failed. Check internet.');
+      }
 
-      await db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').doc(ACTIVE_DETAIL_STAFF_ID).update({
-        name, rate, activeStatus
-      });
+      s.name = name;
+      s.rate = rate;
+      s.activeStatus = activeStatus;
+      STAFF_LIST[idx] = recomputeStaffStats(s);
+      mirrorWrite(STAFF_LIST[idx], { name, rate, activeStatus });
       renderStaffCards();
       openWorkerDetail(ACTIVE_DETAIL_STAFF_ID);
       showToast('✅ Updated!');
@@ -1149,7 +1385,7 @@
     function initCharts() {
       const months = new Set([getTodayISO().slice(0, 7)]);
       STAFF_LIST.forEach(s => Object.keys(s.attMap).forEach(d => months.add(d.slice(0, 7))));
-      document.getElementById('chartMonthSelect').innerHTML = Array.from(months).sort().reverse().map(m => `<option value="${m}">${m}</option>`).join('');
+      document.getElementById('chartMonthSelect').innerHTML = Array.from(months).sort().reverse().map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
       renderAnalytics();
     }
 
@@ -1159,9 +1395,9 @@
       const chips = [];
       STAFF_LIST.filter(s => s.activeStatus !== 'INACTIVE').forEach(s => {
         const st = s.attMap[dt]?.status;
-        if (st === 'P') { p++; chips.push(`<span class="bg-emerald-100 text-emerald-800 text-[11px] font-bold px-2 py-0.5 rounded">✓ ${s.name}</span>`); }
-        else if (st === 'H') { h++; chips.push(`<span class="bg-amber-100 text-amber-800 text-[11px] font-bold px-2 py-0.5 rounded">½ ${s.name}</span>`); }
-        else if (st === 'A') { a++; chips.push(`<span class="bg-rose-100 text-rose-800 text-[11px] font-bold px-2 py-0.5 rounded">✕ ${s.name}</span>`); }
+        if (st === 'P') { p++; chips.push(`<span class="bg-emerald-100 text-emerald-800 text-[11px] font-bold px-2 py-0.5 rounded">✓ ${esc(s.name)}</span>`); }
+        else if (st === 'H') { h++; chips.push(`<span class="bg-amber-100 text-amber-800 text-[11px] font-bold px-2 py-0.5 rounded">½ ${esc(s.name)}</span>`); }
+        else if (st === 'A') { a++; chips.push(`<span class="bg-rose-100 text-rose-800 text-[11px] font-bold px-2 py-0.5 rounded">✕ ${esc(s.name)}</span>`); }
       });
       document.getElementById('repFullCount').innerText = p;
       document.getElementById('repHalfCount').innerText = h;
@@ -1183,39 +1419,46 @@
       const maxD = Math.max(...rank.map(r => r.days), 1);
       document.getElementById('attRankingBars').innerHTML = rank.map(r => `
         <div>
-          <div class="flex justify-between text-xs font-bold mb-1"><span>${r.name}</span><span>${r.days} Days</span></div>
+          <div class="flex justify-between text-xs font-bold mb-1"><span>${esc(r.name)}</span><span>${r.days} Days</span></div>
           <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden"><div class="bg-sky-600 h-2.5 rounded-full" style="width:${(r.days/maxD)*100}%"></div></div>
         </div>
       `).join('');
     }
 
     // ==================== STAFF PASSBOOK MODE (ZERO MONEY / NO PAYWALL) ====================
-    async function loginStaffWithPin() {
-      const pin = document.getElementById('staffPinLoginInput').value.trim();
-      if (pin.length < 4) return showToast('Enter valid PIN');
-      const idxDoc = await db.collection('pin_index').doc(pin).get();
-      if (!idxDoc.exists) return showToast('❌ Invalid PIN');
-      const { contractorUid } = idxDoc.data();
-      const token = `${contractorUid}_${pin}`;
-      localStorage.setItem('TK_SAVED_STAFF_TOKEN', token);
-      await openMagicStaffPassbook(token);
+    async function loginStaffWithCode() {
+      const code = document.getElementById('staffPinLoginInput').value.trim().toUpperCase();
+      if (!/^[A-Z0-9]{8}$/.test(code)) return showToast('Enter the 8-letter passbook code');
+      const ok = await openPassbookByCode(code, true);
+      if (!ok) showToast('❌ Invalid code');
     }
 
-    async function openMagicStaffPassbook(token) {
-      const parts = token.split('_');
-      if (parts.length !== 2) return;
-      const [contractorUid, pin] = parts;
-
-      const cDoc = await db.collection('contractors').doc(contractorUid).get();
-      PASSBOOK_CONTRACTOR_NAME = cDoc.exists ? cDoc.data().company : 'Contractor Passbook';
-
-      const stSnap = await db.collection('contractors').doc(contractorUid).collection('staff').where('pin', '==', pin).get();
-      if (stSnap.empty) {
-        localStorage.removeItem('TK_SAVED_STAFF_TOKEN');
-        return;
+    // Reads ONE public passbook doc by its secret code. Returns true if shown.
+    async function openPassbookByCode(rawCode, showErrors) {
+      const code = String(rawCode || '').trim().toUpperCase();
+      if (!/^[A-Z0-9]{8}$/.test(code)) {
+        localStorage.removeItem('TK_PB_CODE');
+        if (showErrors) { switchLoginRole('staff'); showAuthError('Passbook link galat hai. Thekedar se naya link maangein.'); }
+        return false;
       }
 
-      const raw = { id: stSnap.docs[0].id, ...stSnap.docs[0].data() };
+      let snap;
+      try {
+        snap = await passbookRef(code).get();
+      } catch (e) {
+        console.error(e);
+        if (showErrors) { switchLoginRole('staff'); showAuthError('Internet check karein aur dobara kholein.'); }
+        return false;
+      }
+      if (!snap.exists) {
+        localStorage.removeItem('TK_PB_CODE');
+        if (showErrors) { switchLoginRole('staff'); showAuthError('Passbook nahi mila. Thekedar se naya link maangein.'); }
+        return false;
+      }
+      localStorage.setItem('TK_PB_CODE', code);
+
+      const raw = { id: code, ...snap.data() };
+      PASSBOOK_CONTRACTOR_NAME = raw.company || 'Contractor Passbook';
       PASSBOOK_STAFF_DATA = recomputeStaffStats(raw);
 
       document.getElementById('authScreen').classList.add('hidden');
@@ -1244,8 +1487,9 @@
       Object.keys(PASSBOOK_STAFF_DATA.attMap).forEach(d => months.add(d.slice(0, 7)));
       PASSBOOK_STAFF_DATA.payments.forEach(p => months.add(p.date.slice(0, 7)));
 
-      document.getElementById('pbMonthSelect').innerHTML = Array.from(months).sort().reverse().map(m => `<option value="${m}">${m}</option>`).join('') + '<option value="ALL">All Time</option>';
+      document.getElementById('pbMonthSelect').innerHTML = Array.from(months).sort().reverse().map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('') + '<option value="ALL">All Time</option>';
       renderStaffPassbookDetails();
+      return true;
     }
 
     function renderStaffPassbookDetails() {
@@ -1262,7 +1506,7 @@
         else if (rec.status === 'H') { days += 0.5; earned += Math.round(r * 0.5); }
       });
 
-      const pays = s.payments.filter(p => ym === 'ALL' || p.date.startsWith(ym));
+      const pays = s.payments.filter(p => ym === 'ALL' || p.date.startsWith(ym)).sort(byNewestPayment);
       const paid = pays.reduce((sum, p) => sum + Number(p.amount), 0);
 
       document.getElementById('pbMonthDays').innerText = days;
@@ -1271,8 +1515,8 @@
 
       document.getElementById('pbPayHistory').innerHTML = pays.map(p => `
         <div class="flex justify-between text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-          <div><b>${p.note}</b><div class="text-[10px] text-slate-400">${formatDMY(p.date)}</div></div>
-          <span class="font-extrabold text-sky-700">₹${p.amount}</span>
+          <div><b>${esc(p.note)}</b><div class="text-[10px] text-slate-400">${esc(formatDMY(p.date))}</div></div>
+          <span class="font-extrabold text-sky-700">₹${esc(p.amount)}</span>
         </div>
       `).join('') || '<p class="text-xs text-slate-400">No payments in this month.</p>';
 
@@ -1281,26 +1525,34 @@
         const badge = rec.status === 'P' ? '<span class="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded font-extrabold">Present (P)</span>'
           : rec.status === 'H' ? '<span class="bg-amber-100 text-amber-700 px-2 py-0.5 rounded font-extrabold">Half Day (½)</span>'
           : '<span class="bg-rose-100 text-rose-700 px-2 py-0.5 rounded font-extrabold">Absent (A)</span>';
-        return `<div class="flex justify-between items-center text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100"><div><b>${formatDMY(d)}</b>${rec.site ? `<div class="text-[10px] text-indigo-600">📍 ${rec.site}</div>` : ''}</div>${badge}</div>`;
+        return `<div class="flex justify-between items-center text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100"><div><b>${esc(formatDMY(d))}</b>${rec.site ? `<div class="text-[10px] text-indigo-600">📍 ${esc(rec.site)}</div>` : ''}</div>${badge}</div>`;
       }).join('') || '<p class="text-xs text-slate-400">No attendance records.</p>';
     }
 
     // ==================== ADMIN PANEL ====================
     async function openAdminModal() {
       document.getElementById('adminModal').classList.remove('hidden');
-      const snap = await db.collection('contractors').get();
+      let snap;
+      try {
+        snap = await db.collection('contractors').get();
+      } catch (e) {
+        document.getElementById('adminUsersContainer').innerText = 'Could not load: ' + e.message;
+        return;
+      }
       document.getElementById('adminUsersContainer').innerHTML = snap.docs.map(doc => {
         const u = doc.data();
-        const left = Math.ceil((u.validUntil - Date.now()) / 86400000);
+        const valid = planExpiry(u);
+        const left = Math.ceil((valid - Date.now()) / 86400000);
+        const id = esc(doc.id);
         return `
           <div class="p-2.5 bg-slate-50 rounded-xl border border-slate-200 flex justify-between items-center gap-2">
             <div>
-              <div class="font-extrabold text-slate-900">${u.company || 'User'}</div>
-              <div class="text-[10px] text-slate-500">${u.email} • ${u.category || ''} • <b class="${left > 0 ? 'text-emerald-600' : 'text-rose-600'}">${left}d left</b></div>
+              <div class="font-extrabold text-slate-900">${esc(u.company || 'User')}</div>
+              <div class="text-[10px] text-slate-500">${esc(u.email)} • ${esc(u.category || '')} • <b class="${left > 0 ? 'text-emerald-600' : 'text-rose-600'}">${left}d left</b></div>
             </div>
             <div class="flex gap-1 shrink-0">
-              <button type="button" onclick="extendPlan('${doc.id}', ${u.validUntil}, 30)" class="bg-sky-600 text-white font-bold px-2 py-1 rounded text-[10px] cursor-pointer">+30d</button>
-              <button type="button" onclick="extendPlan('${doc.id}', ${u.validUntil}, 365)" class="bg-emerald-600 text-white font-bold px-2 py-1 rounded text-[10px] cursor-pointer">+1Yr</button>
+              <button type="button" onclick="extendPlan('${id}', ${valid}, 30)" class="bg-sky-600 text-white font-bold px-2 py-1 rounded text-[10px] cursor-pointer">+30d</button>
+              <button type="button" onclick="extendPlan('${id}', ${valid}, 365)" class="bg-emerald-600 text-white font-bold px-2 py-1 rounded text-[10px] cursor-pointer">+1Yr</button>
             </div>
           </div>`;
       }).join('');
@@ -1308,7 +1560,11 @@
 
     async function extendPlan(uid, currValid, days) {
       const next = Math.max(Date.now(), currValid || 0) + (days * 86400000);
-      await db.collection('contractors').doc(uid).update({ validUntil: next, plan: days === 365 ? 'pro_799' : 'pro_149' });
+      try {
+        await db.collection('contractors').doc(uid).update({ validUntil: next, plan: days === 365 ? 'pro_799' : 'pro_149' });
+      } catch (e) {
+        return alert('Extend failed: ' + e.message);
+      }
       showToast(`Extended +${days} Days!`);
       openAdminModal();
     }

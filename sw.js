@@ -1,4 +1,4 @@
-const CACHE_NAME = 'thekedar-khata-v1';
+const CACHE_NAME = 'thekedar-khata-v2';
 const ASSETS = [
   '/Thekedar-pro/',
   '/Thekedar-pro/index.html',
@@ -22,15 +22,23 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+// Network-first for our own files only. Firebase, Razorpay and CDN requests
+// go straight to the network and are never cached here.
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
   event.respondWith(
-    fetch(event.request)
+    fetch(req)
       .then((res) => {
-        const clone = res.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        if (res.ok && res.type === 'basic') {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+        }
         return res;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(req, { ignoreSearch: true }))
   );
 });
