@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="theme-color" content="#0f172a">
   <title>Thekedar Khata Pro • Staff Attendance & Wage Passbook</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Built with Tailwind CLI: npm run build:css (rebuild after changing classes) -->
+  <link rel="stylesheet" href="styles.css">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
   <!-- PWA Manifest & App Icon -->
@@ -14,15 +15,29 @@
   <link rel="apple-touch-icon" href="icon.png">
 
   <!-- Razorpay Checkout SDK -->
-  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <!-- defer: only needed on the Pay tap, so a slow/blocked load doesn't hold up the app -->
+  <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 
   <!-- Firebase SDKs -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
 
   <style>
     body { font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+    /* PDF reports: only the report prints (browser menu → Print → Save as PDF). */
+    #printArea table { width: 100%; border-collapse: collapse; font-size: 11px; margin: 6px 0 12px; }
+    #printArea th, #printArea td { border: 1px solid #cbd5e1; padding: 4px 6px; text-align: left; }
+    #printArea th { background: #f1f5f9; }
+    #printArea h1 { font-size: 18px; font-weight: 800; margin: 0; }
+    #printArea h2 { font-size: 13px; font-weight: 800; margin: 12px 0 2px; }
+    #printArea .num { text-align: right; }
+    @media print {
+      body { padding: 0 !important; background: #fff !important; }
+      body > *:not(#printArea) { display: none !important; }
+      #printArea { display: block !important; padding: 12px; color: #000; }
+    }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen pb-24">
@@ -44,6 +59,7 @@
       </div>
     </div>
     <div class="flex items-center gap-1.5">
+      <span id="offlineBadge" class="hidden bg-rose-600 text-white text-[10px] font-extrabold px-2 py-1 rounded-lg">📴 Offline</span>
       <button type="button" onclick="toggleLanguage()" id="langToggleBtn" class="bg-slate-800 border border-slate-700 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg text-amber-300 cursor-pointer">
         EN / हिं
       </button>
@@ -73,7 +89,7 @@
       <h2 class="text-xl font-extrabold text-slate-900" data-i18n="welcomeTitle">Digital Haziri & Khata Book</h2>
       <p class="text-xs text-slate-500" data-i18n="welcomeSub">For Plumbing, Civil, Electrical, POP, Tiles & All Contractors</p>
       <button type="button" onclick="switchLoginRole('contractor'); setAuthMode('signup'); document.getElementById('regCompany').focus();" class="inline-block bg-emerald-100 hover:bg-emerald-200 active:scale-95 transition text-emerald-800 border border-emerald-300 text-[11px] font-extrabold px-3.5 py-1.5 rounded-full mt-1 cursor-pointer shadow-xs">
-        🎁 7-Day Free Trial • ₹149/Mo or ₹799/Yr →
+        🎁 30 Din Free Trial • Phir 5 Workers Hamesha Free →
       </button>
     </div>
 
@@ -88,7 +104,7 @@
       </div>
 
       <!-- CONTRACTOR LOGIN / SIGNUP FORM -->
-      <div id="contractorAuthForm" class="space-y-3">
+      <form id="contractorAuthForm" class="space-y-3" onsubmit="event.preventDefault(); submitContractorAuth();" novalidate>
         <div class="grid grid-cols-2 gap-2 bg-slate-50 p-1 rounded-xl border border-slate-200">
           <button type="button" onclick="setAuthMode('login')" id="modeLoginTab" class="py-2 text-xs font-extrabold rounded-lg bg-white text-sky-700 shadow-xs cursor-pointer">
             Existing Login
@@ -118,26 +134,48 @@
           </div>
         </div>
 
-        <div>
-          <label class="block text-[11px] font-bold text-slate-500 mb-1">Email Address</label>
-          <input type="email" id="authEmail" placeholder="name@gmail.com" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm font-semibold">
+        <div id="phoneField">
+          <label id="authIdLabel" class="block text-[11px] font-bold text-slate-500 mb-1">📱 Mobile Number ya Gmail</label>
+          <input type="text" id="authPhone" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="98765 43210 ya name@gmail.com" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm font-bold">
+        </div>
+
+        <div id="emailField" class="hidden">
+          <label class="block text-[11px] font-bold text-slate-500 mb-1">📧 Gmail / Email</label>
+          <input type="email" id="authEmail" name="email" autocomplete="email" placeholder="name@gmail.com" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm font-semibold">
+          <p class="text-[10px] text-slate-500 mt-1">🔐 Password bhoolne par isi Gmail par reset link aayega. Sahi Gmail dalein.</p>
         </div>
 
         <div>
           <label class="block text-[11px] font-bold text-slate-500 mb-1">Password</label>
-          <input type="password" id="authPass" placeholder="Min 6 characters" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm font-semibold">
+          <div class="relative">
+            <input type="password" id="authPass" name="password" placeholder="Min 6 characters" autocomplete="current-password" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 pr-12 text-sm font-semibold">
+            <button type="button" onclick="togglePassVisible()" id="passEyeBtn" aria-label="Password dikhayein" class="absolute right-1.5 top-1/2 -translate-y-1/2 px-2 py-1 text-lg leading-none text-slate-500 cursor-pointer">👁️</button>
+          </div>
         </div>
 
-        <button type="button" onclick="submitContractorAuth()" id="btnContractorAuth" class="w-full bg-sky-600 active:bg-sky-700 text-white font-extrabold py-3 rounded-xl text-sm shadow cursor-pointer">
+        <div id="forgotPassBox" class="text-right -mt-1">
+          <button type="button" onclick="sendPasswordReset()" class="text-[11px] font-bold text-sky-700 underline cursor-pointer">Password bhool gaye?</button>
+        </div>
+
+        <p class="text-[10px] text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-2">
+          👤 <b>Munshi hain?</b> Apne number aur Gmail se "Create New Account" karein, Gmail verify karein, phir Thekedar ko bolein ki aapka number add kare.
+        </p>
+
+        <button type="submit" id="btnContractorAuth" class="w-full bg-sky-600 active:bg-sky-700 text-white font-extrabold py-3 rounded-xl text-sm shadow cursor-pointer">
           Login to Dashboard
         </button>
-      </div>
+
+        <div class="flex items-center gap-2 text-[10px] text-slate-400 font-bold"><span class="flex-1 h-px bg-slate-200"></span>YA<span class="flex-1 h-px bg-slate-200"></span></div>
+        <button type="button" onclick="loginWithGoogle()" class="w-full bg-white border border-slate-300 text-slate-700 font-extrabold py-2.5 rounded-xl text-sm cursor-pointer flex items-center justify-center gap-2">
+          <span class="text-base font-black text-sky-600">G</span> Google se login (password nahi chahiye)
+        </button>
+      </form>
 
       <!-- STAFF PASSBOOK PIN FORM -->
       <div id="staffAuthForm" class="hidden space-y-3 text-center">
-        <p class="text-xs text-slate-500">Apne Thekedar se mila <b>Passbook Link</b> kholein ya <b>6-Digit PIN</b> dalein:</p>
-        <input type="tel" id="staffPinLoginInput" maxlength="6" placeholder="••••••" class="w-full text-center text-2xl tracking-[0.4em] font-extrabold bg-slate-50 border-2 border-slate-300 rounded-xl p-3">
-        <button type="button" onclick="loginStaffWithPin()" id="btnStaffPinLogin" class="w-full bg-emerald-600 text-white font-extrabold py-3 rounded-xl text-sm shadow cursor-pointer">
+        <p class="text-xs text-slate-500">Apne Thekedar se mila <b>Passbook Link</b> kholein ya <b>8-Akshar Passbook Code</b> dalein:</p>
+        <input type="text" id="staffPinLoginInput" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABCD2345" class="w-full text-center text-2xl tracking-[0.3em] uppercase font-extrabold bg-slate-50 border-2 border-slate-300 rounded-xl p-3">
+        <button type="button" onclick="loginStaffWithCode()" id="btnStaffPinLogin" class="w-full bg-emerald-600 text-white font-extrabold py-3 rounded-xl text-sm shadow cursor-pointer">
           Open My Passbook
         </button>
       </div>
@@ -151,28 +189,49 @@
     <div class="bg-white border-2 border-amber-400 p-5 rounded-3xl shadow-xl text-center space-y-4">
       <div class="w-12 h-12 mx-auto rounded-full bg-amber-100 text-amber-600 flex items-center justify-center text-2xl">⚡</div>
       <h2 class="text-lg font-extrabold text-slate-900">Pro Plan Activate Karein</h2>
+      <p id="paywallReason" class="hidden text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2"></p>
+
+      <div class="grid grid-cols-2 gap-2 text-left text-[11px]">
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1">
+          <div class="font-extrabold text-slate-700">🆓 Free (hamesha)</div>
+          <div>✓ 5 workers tak</div>
+          <div>✓ Haziri + payment khata</div>
+          <div>✓ Worker passbook link</div>
+          <div>✓ WhatsApp slip + messages</div>
+          <div>✓ Smart alerts, estimate</div>
+        </div>
+        <div class="bg-amber-50 border border-amber-300 rounded-xl p-2.5 space-y-1">
+          <div class="font-extrabold text-amber-800">⚡ Pro</div>
+          <div>✓ <b>Unlimited workers</b></div>
+          <div>✓ 🎤 Bol kar entry</div>
+          <div>✓ 👥 Munshi login</div>
+          <div>✓ 💰 Kharcha + site report</div>
+          <div>✓ 📄 PDF report</div>
+        </div>
+      </div>
+
       <p class="text-xs text-slate-600">Plan par click karein — QR Code, PhonePe, GPay aur Paytm se payment hote hi account <b>automatically unlock</b> ho jayega.</p>
 
       <div class="grid grid-cols-2 gap-2.5 text-left">
         <div class="border border-slate-200 bg-slate-50 p-3.5 rounded-2xl flex flex-col justify-between">
           <div>
             <div class="text-[11px] font-bold text-slate-500">Monthly Plan</div>
-            <div class="text-2xl font-extrabold text-slate-900 mt-1">₹149<span class="text-xs font-normal text-slate-500">/mo</span></div>
+            <div class="text-2xl font-extrabold text-slate-900 mt-1">₹99<span class="text-xs font-normal text-slate-500">/mo</span></div>
             <div class="text-[10px] text-slate-500 mt-1">30 Days Full Access</div>
           </div>
-          <button type="button" onclick="startRazorpayCheckout(149, 30)" class="mt-3 w-full bg-slate-900 active:bg-slate-800 text-white text-xs font-extrabold py-2.5 rounded-xl shadow cursor-pointer">
-            Pay ₹149 (QR/UPI) →
+          <button type="button" onclick="startRazorpayCheckout('monthly')" class="mt-3 w-full bg-slate-900 active:bg-slate-800 text-white text-xs font-extrabold py-2.5 rounded-xl shadow cursor-pointer">
+            Pay ₹99 (QR/UPI) →
           </button>
         </div>
 
         <div class="border-2 border-emerald-500 bg-emerald-50/60 p-3.5 rounded-2xl relative flex flex-col justify-between">
-          <span class="absolute -top-2.5 right-2 bg-emerald-600 text-white text-[9px] font-extrabold px-2 py-0.5 rounded-full">SAVE 55%</span>
+          <span class="absolute -top-2.5 right-2 bg-emerald-600 text-white text-[9px] font-extrabold px-2 py-0.5 rounded-full">SAVE 33%</span>
           <div>
             <div class="text-[11px] font-extrabold text-emerald-800">1 Year Pro</div>
             <div class="text-2xl font-extrabold text-emerald-700 mt-1">₹799<span class="text-xs font-normal text-slate-600">/yr</span></div>
-            <div class="text-[10px] text-emerald-700 font-semibold mt-1">Only ₹66/month!</div>
+            <div class="text-[10px] text-emerald-700 font-semibold mt-1">Only ₹67/month!</div>
           </div>
-          <button type="button" onclick="startRazorpayCheckout(799, 365)" class="mt-3 w-full bg-emerald-600 active:bg-emerald-700 text-white text-xs font-extrabold py-2.5 rounded-xl shadow cursor-pointer">
+          <button type="button" onclick="startRazorpayCheckout('yearly')" class="mt-3 w-full bg-emerald-600 active:bg-emerald-700 text-white text-xs font-extrabold py-2.5 rounded-xl shadow cursor-pointer">
             Pay ₹799 (QR/UPI) →
           </button>
         </div>
@@ -187,7 +246,7 @@
           💬 Need Help? Chat on WhatsApp
         </a>
         <div id="backToAppBox" class="hidden">
-          <button type="button" onclick="closePaywallToApp()" class="text-xs text-slate-500 underline cursor-pointer">← Back to Dashboard</button>
+          <button type="button" onclick="closePaywallToApp()" class="text-xs text-slate-500 underline cursor-pointer">← Free plan par wapas jayein</button>
         </div>
       </div>
     </div>
@@ -214,14 +273,31 @@
       </div>
     </div>
 
-    <div class="grid grid-cols-2 bg-slate-200 p-1 rounded-xl">
-      <button type="button" onclick="switchMainTab('att')" id="tabAttBtn" class="py-2 text-xs font-extrabold rounded-lg bg-white text-sky-700 shadow-xs cursor-pointer" data-i18n="tabHaziri">
-        📋 Daily Haziri
+    <!-- SMART ALERTS (free, rule-based) -->
+    <div id="alertsBox" class="hidden bg-amber-50 border border-amber-300 rounded-2xl p-3 space-y-1.5">
+      <div class="flex justify-between items-center">
+        <span class="text-[11px] font-extrabold text-amber-900">⚠️ Dhyan dein</span>
+        <button type="button" onclick="toggleAlerts()" id="alertsToggleBtn" class="text-[10px] font-bold text-amber-800 underline cursor-pointer">Chhupayein</button>
+      </div>
+      <div id="alertsList" class="space-y-1"></div>
+    </div>
+
+    <div class="grid grid-cols-4 bg-slate-200 p-1 rounded-xl gap-0.5">
+      <button type="button" onclick="switchMainTab('att')" id="tabAttBtn" class="py-2 text-[11px] font-extrabold rounded-lg bg-white text-sky-700 shadow-xs cursor-pointer" data-i18n="tabHaziri">
+        📋 Haziri
       </button>
-      <button type="button" onclick="switchMainTab('chart')" id="tabChartBtn" class="py-2 text-xs font-extrabold rounded-lg text-slate-600 cursor-pointer" data-i18n="tabReport">
-        📊 Report & Charts
+      <button type="button" onclick="switchMainTab('exp')" id="tabExpBtn" class="py-2 text-[11px] font-extrabold rounded-lg text-slate-600 cursor-pointer" data-i18n="tabKharcha">
+        💰 Kharcha
+      </button>
+      <button type="button" onclick="switchMainTab('chart')" id="tabChartBtn" class="py-2 text-[11px] font-extrabold rounded-lg text-slate-600 cursor-pointer" data-i18n="tabReport">
+        📊 Report
+      </button>
+      <button type="button" onclick="switchMainTab('tools')" id="tabToolsBtn" class="py-2 text-[11px] font-extrabold rounded-lg text-slate-600 cursor-pointer" data-i18n="tabTools">
+        🧰 Tools
       </button>
     </div>
+
+    <datalist id="siteList"></datalist>
 
     <!-- ==================== TAB A: DAILY ATTENDANCE & STAFF LIST ==================== -->
     <div id="sectionAtt" class="space-y-3">
@@ -233,17 +309,33 @@
           </div>
           <div>
             <label class="block text-[10px] font-extrabold text-slate-500 mb-1" data-i18n="siteLbl">📍 Site / Location</label>
-            <input type="text" id="attSite" placeholder="e.g. RK Road Site" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2 text-xs font-bold">
+            <input type="text" id="attSite" list="siteList" placeholder="e.g. RK Road Site" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2 text-xs font-bold">
           </div>
         </div>
         <div class="flex gap-2">
           <button type="button" onclick="markAllPresent()" class="flex-1 bg-emerald-600 active:bg-emerald-700 text-white text-xs font-extrabold py-2.5 rounded-xl cursor-pointer" data-i18n="markAllBtn">
             ✅ Mark All Present (P)
           </button>
-          <button type="button" onclick="openAddStaffBox()" class="bg-sky-600 active:bg-sky-700 text-white text-xs font-extrabold px-3.5 py-2.5 rounded-xl cursor-pointer" data-i18n="addStaffBtn">
+          <button type="button" onclick="openAddStaffBox()" id="addStaffBtn" class="bg-sky-600 active:bg-sky-700 text-white text-xs font-extrabold px-3.5 py-2.5 rounded-xl cursor-pointer" data-i18n="addStaffBtn">
             + Add Staff
           </button>
         </div>
+        <button type="button" onclick="openVoiceBox()" class="w-full bg-gradient-to-r from-indigo-600 to-sky-600 text-white text-xs font-extrabold py-2.5 rounded-xl cursor-pointer shadow">
+          🎤 Bol kar entry karein <span class="text-[10px] font-bold text-sky-100">("Raju ko 500 diya", "sab present")</span>
+        </button>
+      </div>
+
+      <!-- VOICE ENTRY BOX -->
+      <div id="voiceBox" class="hidden bg-indigo-50 border-2 border-indigo-400 p-4 rounded-2xl space-y-2.5">
+        <div class="flex justify-between items-center">
+          <h3 class="text-sm font-extrabold text-indigo-900">🎤 Bol kar Entry</h3>
+          <button type="button" onclick="closeAllPanels()" class="text-xs font-bold bg-indigo-200 text-indigo-900 px-2 py-1 rounded-lg cursor-pointer">✕</button>
+        </div>
+        <p class="text-[11px] text-indigo-800">Mic dabakar bolein. Udaharan: <b>"Raju ko 500 diya"</b>, <b>"Shyam half day aur Mohan absent"</b>, <b>"sab present"</b>, <b>"cement 2000 kharcha"</b>. Tareekh: upar chuni hui haziri date.</p>
+        <button type="button" onclick="startVoiceListening()" id="voiceMicBtn" class="w-full bg-indigo-600 text-white font-extrabold py-3 rounded-xl text-sm cursor-pointer">🎙️ Dabakar Bolein</button>
+        <textarea id="voiceText" rows="2" oninput="parseVoiceText()" placeholder="Ya yahan likhein: Raju ko 500 diya" class="w-full bg-white border border-indigo-300 rounded-xl p-2.5 text-sm font-semibold"></textarea>
+        <div id="voicePreview" class="space-y-1.5"></div>
+        <button type="button" onclick="applyVoiceActions()" id="voiceApplyBtn" class="hidden w-full bg-emerald-600 text-white font-extrabold py-2.5 rounded-xl text-xs cursor-pointer">✅ Sahi hai, Save karo</button>
       </div>
 
       <div id="batchSaveBanner" class="hidden bg-slate-900 text-white p-3 rounded-2xl flex items-center justify-between shadow-lg sticky top-14 z-20">
@@ -267,6 +359,7 @@
           <input type="tel" id="newStPhone" placeholder="Mobile Number" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-semibold">
           <input type="number" id="newStRate" inputmode="numeric" placeholder="Daily Rate (₹)" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-extrabold">
         </div>
+        <input type="text" id="newStUpi" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="UPI ID (optional, e.g. raju@ybl)" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-semibold">
         <div class="grid grid-cols-2 gap-2">
           <select id="newStInitType" onchange="toggleInitInput()" class="bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-bold">
             <option value="NONE">Old Balance: ₹0</option>
@@ -292,9 +385,13 @@
           <input type="number" id="payAmount" inputmode="numeric" placeholder="Amount (₹)" class="bg-white border border-slate-300 rounded-xl p-2.5 text-sm font-extrabold">
         </div>
         <input type="text" id="payNote" placeholder="Note (e.g. Hafta, Khuraki, UPI)" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs">
+        <button type="button" onclick="payViaUpi()" id="btnUpiPay" class="hidden w-full bg-white border-2 border-emerald-500 text-emerald-800 font-extrabold py-2.5 rounded-xl text-xs cursor-pointer">
+          📲 PhonePe / GPay / Paytm se bhejein
+        </button>
         <button type="button" onclick="savePaymentEntry()" id="btnSavePay" class="w-full bg-emerald-600 text-white font-extrabold py-2.5 rounded-xl text-xs cursor-pointer">
           Save Payment
         </button>
+        <p id="upiHint" class="hidden text-[10px] text-emerald-800">UPI app mein payment hone ke baad yahan wapas aakar <b>Save Payment</b> zaroor dabayein.</p>
       </div>
 
       <!-- WORKER KHATA & WHATSAPP SLIP PANEL -->
@@ -324,6 +421,26 @@
           <button type="button" onclick="copyStaffMagicLink()" class="bg-indigo-600 text-white font-extrabold text-[11px] py-2.5 px-2 rounded-xl flex items-center justify-center gap-1 shadow-xs cursor-pointer">
             🔗 Copy Passbook Link
           </button>
+          <button type="button" onclick="openMsgTemplates()" class="bg-white border border-emerald-400 text-emerald-800 font-extrabold text-[11px] py-2.5 px-2 rounded-xl cursor-pointer">
+            📝 Aur Message
+          </button>
+          <button type="button" onclick="printWorkerReport()" class="bg-white border border-slate-300 text-slate-800 font-extrabold text-[11px] py-2.5 px-2 rounded-xl cursor-pointer">
+            📄 PDF Hisab
+          </button>
+        </div>
+
+        <!-- WHATSAPP MESSAGE TEMPLATES -->
+        <div id="msgBox" class="hidden bg-emerald-50 border border-emerald-300 p-3 rounded-xl space-y-2">
+          <select id="msgTemplateSel" onchange="fillMsgTemplate()" class="w-full bg-white border border-emerald-300 rounded-lg p-2 text-xs font-bold"></select>
+          <input type="text" id="msgExtra" oninput="fillMsgTemplate()" class="hidden w-full bg-white border border-emerald-300 rounded-lg p-2 text-xs" placeholder="">
+          <textarea id="msgText" rows="4" class="w-full bg-white border border-emerald-300 rounded-lg p-2 text-xs"></textarea>
+          <button type="button" onclick="sendMsgTemplate()" class="w-full bg-emerald-600 text-white font-extrabold py-2 rounded-lg text-xs cursor-pointer">📲 WhatsApp par bhejein</button>
+        </div>
+
+        <!-- SETTLEMENT -->
+        <div id="settleBox" class="bg-slate-50 border border-slate-200 p-2.5 rounded-xl flex justify-between items-center gap-2">
+          <div class="text-[11px] text-slate-600" id="settleInfo">Hisab abhi band nahi hua</div>
+          <button type="button" onclick="settleWorker()" class="bg-slate-900 text-white font-extrabold text-[11px] px-3 py-2 rounded-lg shrink-0 cursor-pointer">🔒 Hisab Band Karo</button>
         </div>
 
         <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl">
@@ -334,7 +451,7 @@
         <div id="detAttList" class="max-h-48 overflow-y-auto space-y-1.5"></div>
         <div id="detPayList" class="hidden max-h-48 overflow-y-auto space-y-1.5"></div>
 
-        <div class="bg-amber-50 border border-amber-200 p-3 rounded-xl space-y-2">
+        <div id="editWorkerBox" class="bg-amber-50 border border-amber-200 p-3 rounded-xl space-y-2">
           <div class="text-[11px] font-extrabold text-amber-900">✏️ Edit Worker Rate / Status</div>
           <div class="grid grid-cols-3 gap-2">
             <input type="text" id="editName" class="bg-white border border-slate-300 rounded-lg p-2 text-xs font-bold" placeholder="Name">
@@ -344,7 +461,12 @@
               <option value="INACTIVE">⚪ Left</option>
             </select>
           </div>
+          <div class="grid grid-cols-2 gap-2">
+            <input type="tel" id="editPhone" class="bg-white border border-slate-300 rounded-lg p-2 text-xs font-semibold" placeholder="Mobile">
+            <input type="text" id="editUpi" autocapitalize="off" autocomplete="off" spellcheck="false" class="bg-white border border-slate-300 rounded-lg p-2 text-xs font-semibold" placeholder="UPI ID">
+          </div>
           <button type="button" onclick="saveWorkerEdit()" class="w-full bg-amber-600 text-white font-extrabold py-2 rounded-lg text-xs cursor-pointer">Update Worker</button>
+          <button type="button" onclick="deleteWorker()" class="w-full bg-white border border-rose-300 text-rose-700 font-extrabold py-2 rounded-lg text-xs cursor-pointer">🗑 Delete Worker Permanently</button>
         </div>
       </div>
 
@@ -358,8 +480,59 @@
       <div id="staffCardsContainer" class="space-y-2.5"></div>
     </div>
 
+    <!-- ==================== TAB: KHARCHA / MATERIAL KHATA (PRO) ==================== -->
+    <div id="sectionExp" class="hidden space-y-3">
+      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2.5">
+        <div class="text-xs font-extrabold text-slate-800">+ Naya Kharcha (Material, Bhada, Chai...)</div>
+        <div class="grid grid-cols-2 gap-2">
+          <input type="date" id="expDate" class="bg-slate-50 border border-slate-300 rounded-xl p-2 text-xs font-bold">
+          <input type="number" id="expAmount" inputmode="numeric" placeholder="Amount (₹)" class="bg-slate-50 border border-slate-300 rounded-xl p-2 text-sm font-extrabold">
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <select id="expCategory" class="bg-slate-50 border border-slate-300 rounded-xl p-2 text-xs font-bold">
+            <option value="Material">🧱 Material</option>
+            <option value="Bhada">🚚 Bhada / Transport</option>
+            <option value="Chai-Nashta">☕ Chai / Nashta</option>
+            <option value="Tools">🔧 Tools / Auzaar</option>
+            <option value="Other">📌 Other</option>
+          </select>
+          <input type="text" id="expSite" list="siteList" placeholder="Site" class="bg-slate-50 border border-slate-300 rounded-xl p-2 text-xs font-bold">
+        </div>
+        <input type="text" id="expNote" placeholder="Kya liya? (e.g. 10 bori cement)" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2 text-xs">
+        <button type="button" onclick="saveExpense()" id="btnSaveExp" class="w-full bg-rose-600 text-white font-extrabold py-2.5 rounded-xl text-xs cursor-pointer">Save Kharcha</button>
+      </div>
+
+      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2">
+        <div class="flex justify-between items-center gap-2">
+          <span class="text-xs font-extrabold text-slate-800">📒 Kharcha List</span>
+          <div class="flex gap-1.5">
+            <select id="expMonthSelect" onchange="renderExpenses()" class="bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-xs font-extrabold text-sky-700"></select>
+            <select id="expSiteFilter" onchange="renderExpenses()" class="bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold max-w-[110px]"></select>
+          </div>
+        </div>
+        <div id="expTotalBox" class="text-xs font-extrabold text-rose-700"></div>
+        <div id="expList" class="space-y-1.5 max-h-80 overflow-y-auto"></div>
+      </div>
+    </div>
+
     <!-- ==================== TAB B: REPORT & VISUAL CHARTS ==================== -->
     <div id="sectionChart" class="hidden space-y-3.5">
+      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2.5">
+        <div class="text-xs font-extrabold text-slate-800">💬 Jaldi Jawab (is mahine ka)</div>
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" onclick="askQuick('paid')" class="bg-sky-50 border border-sky-200 text-sky-800 text-[11px] font-bold px-2.5 py-1.5 rounded-full cursor-pointer">Kitna payment diya?</button>
+          <button type="button" onclick="askQuick('earned')" class="bg-sky-50 border border-sky-200 text-sky-800 text-[11px] font-bold px-2.5 py-1.5 rounded-full cursor-pointer">Labour kitni bani?</button>
+          <button type="button" onclick="askQuick('advance')" class="bg-sky-50 border border-sky-200 text-sky-800 text-[11px] font-bold px-2.5 py-1.5 rounded-full cursor-pointer">Sabse zyada advance?</button>
+          <button type="button" onclick="askQuick('due')" class="bg-sky-50 border border-sky-200 text-sky-800 text-[11px] font-bold px-2.5 py-1.5 rounded-full cursor-pointer">Sabse zyada baaki?</button>
+          <button type="button" onclick="askQuick('days')" class="bg-sky-50 border border-sky-200 text-sky-800 text-[11px] font-bold px-2.5 py-1.5 rounded-full cursor-pointer">Kaun kitne din aaya?</button>
+          <button type="button" onclick="askQuick('today')" class="bg-sky-50 border border-sky-200 text-sky-800 text-[11px] font-bold px-2.5 py-1.5 rounded-full cursor-pointer">Aaj kaun nahi aaya?</button>
+          <button type="button" onclick="askQuick('sites')" class="bg-amber-50 border border-amber-300 text-amber-800 text-[11px] font-bold px-2.5 py-1.5 rounded-full cursor-pointer">⚡ Site-wise kharcha</button>
+          <button type="button" onclick="askQuick('total')" class="bg-amber-50 border border-amber-300 text-amber-800 text-[11px] font-bold px-2.5 py-1.5 rounded-full cursor-pointer">⚡ Kul kharcha</button>
+        </div>
+        <div id="quickAnswer" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs space-y-1"></div>
+      </div>
+
+      <button type="button" onclick="printMonthReport()" class="w-full bg-slate-900 text-white font-extrabold py-2.5 rounded-xl text-xs cursor-pointer">📄 Mahine ki Poori Report (PDF) ⚡</button>
       <div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2.5">
         <div class="flex justify-between items-center">
           <span class="text-xs font-extrabold text-slate-800">📅 Date Summary</span>
@@ -391,17 +564,86 @@
       </div>
     </div>
 
+    <!-- ==================== TAB: TOOLS ==================== -->
+    <div id="sectionTools" class="hidden space-y-3.5">
+
+      <!-- ESTIMATE CALCULATOR -->
+      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2.5">
+        <div class="text-xs font-extrabold text-slate-800">🧮 Kaam ka Estimate (Labour)</div>
+        <select id="estWork" onchange="onEstWorkChange()" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2 text-xs font-bold"></select>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="text-[10px] font-bold text-slate-500">Kitna kaam (sq ft)<input type="number" id="estArea" oninput="calcEstimate()" inputmode="numeric" class="mt-0.5 w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-xs font-extrabold text-slate-900"></label>
+          <label class="text-[10px] font-bold text-slate-500">1 mistri roz kitna (sq ft)<input type="number" id="estProd" oninput="calcEstimate()" inputmode="numeric" class="mt-0.5 w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-xs font-extrabold text-slate-900"></label>
+          <label class="text-[10px] font-bold text-slate-500">Kitne mistri<input type="number" id="estMistri" oninput="calcEstimate()" inputmode="numeric" value="2" class="mt-0.5 w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-xs font-extrabold text-slate-900"></label>
+          <label class="text-[10px] font-bold text-slate-500">Kitne helper<input type="number" id="estHelper" oninput="calcEstimate()" inputmode="numeric" value="2" class="mt-0.5 w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-xs font-extrabold text-slate-900"></label>
+          <label class="text-[10px] font-bold text-slate-500">Mistri rate (₹/din)<input type="number" id="estMRate" oninput="calcEstimate()" inputmode="numeric" class="mt-0.5 w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-xs font-extrabold text-slate-900"></label>
+          <label class="text-[10px] font-bold text-slate-500">Helper rate (₹/din)<input type="number" id="estHRate" oninput="calcEstimate()" inputmode="numeric" class="mt-0.5 w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-xs font-extrabold text-slate-900"></label>
+          <label class="text-[10px] font-bold text-slate-500 col-span-2">Aapka munafa (%)<input type="number" id="estMargin" oninput="calcEstimate()" inputmode="numeric" value="15" class="mt-0.5 w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-xs font-extrabold text-slate-900"></label>
+        </div>
+        <div id="estResult" class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 text-xs space-y-1"></div>
+        <button type="button" onclick="shareEstimate()" class="w-full bg-emerald-600 text-white font-extrabold py-2 rounded-xl text-xs cursor-pointer">📲 Estimate WhatsApp par bhejein</button>
+        <p class="text-[10px] text-slate-400">Andaze ke liye. "Roz kitna kaam" apne mistri ke hisab se badlein.</p>
+      </div>
+
+      <!-- BULK MESSAGE -->
+      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2.5">
+        <div class="text-xs font-extrabold text-slate-800">📢 Sab Workers ko Message</div>
+        <select id="bulkMsgSel" onchange="renderBulkMsg()" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2 text-xs font-bold"></select>
+        <input type="text" id="bulkMsgExtra" oninput="renderBulkMsg()" class="hidden w-full bg-slate-50 border border-slate-300 rounded-xl p-2 text-xs" placeholder="">
+        <div id="bulkMsgPreview" class="text-[11px] bg-slate-50 border border-slate-200 rounded-lg p-2 whitespace-pre-line"></div>
+        <div id="bulkMsgList" class="space-y-1.5"></div>
+      </div>
+
+      <!-- SITES -->
+      <div id="sitesCard" class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2.5">
+        <div class="text-xs font-extrabold text-slate-800">📍 Meri Sites</div>
+        <div class="flex gap-2">
+          <input type="text" id="newSiteName" placeholder="Nayi site ka naam" class="flex-1 bg-slate-50 border border-slate-300 rounded-xl p-2 text-xs font-bold">
+          <button type="button" onclick="addSite()" class="bg-sky-600 text-white font-extrabold px-3 rounded-xl text-xs cursor-pointer">+ Add</button>
+        </div>
+        <div id="sitesList" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <!-- MUNSHI -->
+      <div id="munshiCard" class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2.5">
+        <div class="text-xs font-extrabold text-slate-800">👥 Munshi / Supervisor Login ⚡</div>
+        <p class="text-[11px] text-slate-500">Munshi sirf haziri, payment aur kharcha daal sakta hai. Rate badalna, worker delete, hisab band — sirf aap.</p>
+        <div class="flex gap-2">
+          <input type="text" id="newMunshiEmail" placeholder="Munshi ka mobile number ya Gmail" class="flex-1 bg-slate-50 border border-slate-300 rounded-xl p-2 text-xs font-bold">
+          <button type="button" onclick="addMunshi()" class="bg-sky-600 text-white font-extrabold px-3 rounded-xl text-xs cursor-pointer">+ Add</button>
+        </div>
+        <div id="munshiList" class="space-y-1.5"></div>
+        <p class="text-[10px] text-slate-400">Munshi pehle apne number + Gmail se "Create New Account" kare aur Gmail verify kare, phir aap yahan uska number add karein.</p>
+      </div>
+    </div>
+
+    <div class="pt-4 pb-2 text-center space-y-2">
+      <div class="text-[11px] text-slate-500 space-x-2">
+        <a href="privacy.html" class="underline">Privacy</a>
+        <a href="terms.html" class="underline">Terms</a>
+        <a href="refund.html" class="underline">Refund</a>
+        <a href="contact.html" class="underline">Contact</a>
+      </div>
+      <button type="button" onclick="deleteMyAccount()" class="text-[11px] font-bold text-rose-600 underline cursor-pointer">Delete my account &amp; all data</button>
+    </div>
   </div>
 
   <!-- ==================== 4. STAFF PASSBOOK VIEW (ZERO MONEY / NO PAYWALL) ==================== -->
   <div id="staffPassbookApp" class="hidden max-w-md mx-auto p-4 space-y-3.5">
-    
+
+    <div class="grid grid-cols-4 bg-slate-200 p-1 rounded-xl gap-0.5">
+      <button type="button" onclick="setPbLang('hi')" data-pblang="hi" class="py-1.5 text-[11px] font-extrabold rounded-lg cursor-pointer">हिंदी</button>
+      <button type="button" onclick="setPbLang('en')" data-pblang="en" class="py-1.5 text-[11px] font-extrabold rounded-lg cursor-pointer">English</button>
+      <button type="button" onclick="setPbLang('bn')" data-pblang="bn" class="py-1.5 text-[11px] font-extrabold rounded-lg cursor-pointer">বাংলা</button>
+      <button type="button" onclick="setPbLang('or')" data-pblang="or" class="py-1.5 text-[11px] font-extrabold rounded-lg cursor-pointer">ଓଡ଼ିଆ</button>
+    </div>
+
     <div class="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white p-4 rounded-2xl shadow-lg text-center space-y-1">
       <div class="text-[10px] uppercase tracking-wider text-sky-300 font-bold" id="pbCompanyName">Contractor Passbook</div>
       <h2 class="text-xl font-extrabold" id="pbWorkerName">Worker Name</h2>
       <p class="text-xs text-slate-300" id="pbWorkerRate">Daily Rate: ₹0</p>
-      <div class="inline-block bg-white/10 text-amber-300 text-[11px] font-bold px-3 py-1 rounded-full mt-1">
-        PIN Saved on Device ✓
+      <div class="inline-block bg-white/10 text-amber-300 text-[11px] font-bold px-3 py-1 rounded-full mt-1" data-pb="saved">
+        Passbook Saved on Device ✓
       </div>
     </div>
 
@@ -411,36 +653,50 @@
     </div>
 
     <div class="bg-white p-3 rounded-xl border border-slate-200 flex justify-between items-center">
-      <span class="text-xs font-extrabold text-slate-700">📅 Select Month:</span>
+      <span class="text-xs font-extrabold text-slate-700" data-pb="month">📅 Select Month:</span>
       <select id="pbMonthSelect" onchange="renderStaffPassbookDetails()" class="bg-sky-50 border border-sky-200 text-sky-800 text-xs font-extrabold rounded-lg px-2.5 py-1.5"></select>
     </div>
 
     <div class="bg-white p-3.5 rounded-2xl border border-slate-200 grid grid-cols-3 gap-2 text-center">
       <div>
-        <div class="text-[10px] font-bold text-slate-500">Haziri Days</div>
+        <div class="text-[10px] font-bold text-slate-500" data-pb="days">Haziri Days</div>
         <div class="text-base font-black text-slate-900" id="pbMonthDays">0</div>
       </div>
       <div>
-        <div class="text-[10px] font-bold text-slate-500">Earned</div>
+        <div class="text-[10px] font-bold text-slate-500" data-pb="earned">Earned</div>
         <div class="text-base font-black text-emerald-600" id="pbMonthEarned">₹0</div>
       </div>
       <div>
-        <div class="text-[10px] font-bold text-slate-500">Paid / Adv</div>
+        <div class="text-[10px] font-bold text-slate-500" data-pb="paid">Paid / Adv</div>
         <div class="text-base font-black text-sky-600" id="pbMonthPaid">₹0</div>
       </div>
     </div>
 
     <div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2">
-      <h3 class="text-xs font-extrabold text-slate-700">💰 Payment / Khuraki Received</h3>
+      <h3 class="text-xs font-extrabold text-slate-700" data-pb="payHead">💰 Payment / Khuraki Received</h3>
       <div id="pbPayHistory" class="space-y-1.5"></div>
     </div>
 
     <div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2">
-      <h3 class="text-xs font-extrabold text-slate-700">📅 Daily Attendance Record</h3>
+      <h3 class="text-xs font-extrabold text-slate-700" data-pb="attHead">📅 Daily Attendance Record</h3>
       <div id="pbAttHistory" class="space-y-1.5"></div>
     </div>
 
   </div>
+
+  <!-- ==================== MUNSHI: WAITING FOR EMAIL VERIFICATION ==================== -->
+  <div id="munshiWaitScreen" class="hidden max-w-md mx-auto p-4 mt-4">
+    <div class="bg-white border border-slate-200 p-5 rounded-3xl shadow text-center space-y-3">
+      <div class="text-3xl">📧</div>
+      <h2 class="text-base font-extrabold text-slate-900">Munshi account — email verify karein</h2>
+      <p class="text-xs text-slate-600" id="munshiWaitText">Aapke email par ek verification link bheja gaya hai. Link kholein, phir neeche button dabayein.</p>
+      <button type="button" onclick="recheckMunshiVerified()" class="w-full bg-sky-600 text-white font-extrabold py-2.5 rounded-xl text-xs cursor-pointer">✅ Verify kar liya, aage badhein</button>
+      <button type="button" onclick="resendVerification()" class="w-full bg-slate-100 text-slate-700 font-bold py-2 rounded-xl text-xs cursor-pointer">Link dobara bhejein</button>
+    </div>
+  </div>
+
+  <!-- ==================== PRINT AREA (PDF reports via browser "Save as PDF") ==================== -->
+  <div id="printArea" class="hidden"></div>
 
   <!-- ==================== 5. ADMIN PANEL MODAL ==================== -->
   <div id="adminModal" class="hidden fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4">
@@ -448,6 +704,15 @@
       <div class="flex justify-between items-center border-b border-slate-200 pb-2">
         <h3 class="text-sm font-extrabold text-slate-900">👑 Admin: Manage Contractors</h3>
         <button type="button" onclick="document.getElementById('adminModal').classList.add('hidden')" class="text-slate-500 font-bold cursor-pointer">✕</button>
+      </div>
+      <div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5 space-y-2">
+        <div class="text-[11px] font-extrabold text-amber-900">🔑 Password reset (aakhri raasta)</div>
+        <p class="text-[10px] text-amber-800">Sirf tab jab user ka Gmail bhi kho gaya ho. Pehle pehchaan pakki karein: business naam, workers ke naam, payment receipt.</p>
+        <div class="grid grid-cols-2 gap-2">
+          <input type="tel" id="adminResetPhone" inputmode="numeric" placeholder="Mobile number" class="bg-white border border-slate-300 rounded-lg p-2 text-xs font-bold">
+          <input type="text" id="adminResetPass" placeholder="Naya password" class="bg-white border border-slate-300 rounded-lg p-2 text-xs font-bold">
+        </div>
+        <button type="button" onclick="adminResetPassword()" class="w-full bg-amber-600 text-white font-extrabold py-2 rounded-lg text-xs cursor-pointer">Reset karein</button>
       </div>
       <div id="adminUsersContainer" class="space-y-2 text-xs">Loading...</div>
     </div>
@@ -471,16 +736,84 @@
       measurementId: "G-72WQNK25FX"
     };
 
+    // Local testing only: open http://localhost:8765/Thekedar-pro/?emu=1 with
+    // `firebase emulators:start --project demo-thekedar` running. Uses a fake local
+    // database and logins; never touches the live project. Turn off with ?emu=0.
+    const IS_LOCAL_HOST = ['localhost', '127.0.0.1'].includes(location.hostname);
+    const emuParam = new URLSearchParams(location.search).get('emu');
+    if (IS_LOCAL_HOST && emuParam !== null) localStorage.setItem('TK_EMU', emuParam === '0' ? '0' : '1');
+    const USE_EMU = IS_LOCAL_HOST && localStorage.getItem('TK_EMU') === '1';
+    if (USE_EMU) firebaseConfig.projectId = 'demo-thekedar';
+
     firebase.initializeApp(firebaseConfig);
     const auth = firebase.auth();
     const db = firebase.firestore();
+    const fns = firebase.app().functions('asia-south1');
+    if (USE_EMU) {
+      auth.useEmulator('http://127.0.0.1:9099');
+      db.useEmulator('127.0.0.1', 8080);
+      fns.useEmulator('127.0.0.1', 5001);
+      console.warn('🧪 TEST MODE: Firebase Emulator (local fake data)');
+      window.addEventListener('DOMContentLoaded', () => {
+        const b = document.createElement('div');
+        b.textContent = '🧪 TEST MODE — local fake data';
+        b.className = 'fixed bottom-0 left-0 right-0 bg-fuchsia-700 text-white text-[11px] font-extrabold text-center py-1 z-50';
+        document.body.appendChild(b);
+      });
+    }
+    const FieldPath = firebase.firestore.FieldPath;
+    const FieldValue = firebase.firestore.FieldValue;
 
-    // ==================== RAZORPAY IN-APP CHECKOUT ====================
-    function startRazorpayCheckout(amountINR, addDays) {
+    // ==================== OFFLINE MODE ====================
+    // Keeps a copy of the data on the phone. Haziri/payments saved without internet
+    // are stored locally and sent automatically when the network comes back.
+    db.enablePersistence({ synchronizeTabs: true }).catch(err => {
+      console.warn('Offline mode unavailable:', err.code); // e.g. private browsing / old browser
+    });
+
+    // Firestore only resolves a write when the server confirms it, which never happens
+    // offline. Wait a few seconds; if still no answer, the write is safely queued on
+    // the phone, so treat it as saved. A later server rejection is shown as a toast.
+    const SYNC_WAIT_MS = 6000;
+    async function commitOrQueue(writePromise, label) {
+      let timer, timedOut = false;
+      const queued = new Promise(resolve => { timer = setTimeout(() => { timedOut = true; resolve('queued'); }, SYNC_WAIT_MS); });
+      writePromise.catch(err => {
+        // Before the timeout the caller's own catch shows the error; after it, nobody is waiting.
+        if (!timedOut) return;
+        console.error(label, err);
+        showToast('⚠️ ' + label + ' sync nahi hua: ' + (err.code || err.message));
+      });
+      const result = await Promise.race([writePromise.then(() => 'saved'), queued]);
+      clearTimeout(timer);
+      return result; // 'saved' or 'queued' (throws if rejected before the timeout)
+    }
+
+    function savedToast(result, msg) {
+      showToast(result === 'queued' ? '📴 Offline saved — internet aane par sync hoga' : msg);
+    }
+
+    function updateOnlineBadge() {
+      const el = document.getElementById('offlineBadge');
+      if (el) el.classList.toggle('hidden', navigator.onLine);
+    }
+    window.addEventListener('online', () => { updateOnlineBadge(); showToast('🌐 Online — syncing...'); });
+    window.addEventListener('offline', updateOnlineBadge);
+
+    // Escape any user-entered text before putting it into innerHTML.
+    function esc(v) {
+      return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    // ==================== RAZORPAY CHECKOUT (SERVER-VERIFIED) ====================
+    // Order is created and the payment signature is verified by Cloud Functions
+    // (functions/index.js). The browser can no longer set validUntil itself.
+    let CHECKOUT_BUSY = false;
+
+    async function startRazorpayCheckout(planKey) {
       if (!CURRENT_USER) return alert('Please login first.');
-      if (!RAZORPAY_KEY_ID || RAZORPAY_KEY_ID === 'YOUR_RAZORPAY_KEY_ID') {
-        return alert('Please paste your Razorpay Key ID in index.html first.');
-      }
+      if (IS_MUNSHI) return alert('Pro plan sirf Thekedar le sakta hai.');
+      if (CHECKOUT_BUSY) return;
 
       // Play Store (TWA) Billing Policy Safe Check
       const isTWA = document.referrer.includes('android-app://');
@@ -489,46 +822,62 @@
         return;
       }
 
-      const planLabel = addDays === 365 ? '1 Year Pro Plan (₹799)' : '1 Month Pro Plan (₹149)';
+      const planLabel = planKey === 'yearly' ? '1 Year Pro Plan (₹799)' : '1 Month Pro Plan (₹99)';
+      const days = planKey === 'yearly' ? 365 : 30;
+
+      CHECKOUT_BUSY = true;
+      showToast('Opening payment...');
+      let order;
+      try {
+        const res = await fns.httpsCallable('createOrder')({ plan: planKey });
+        order = res.data;
+      } catch (err) {
+        CHECKOUT_BUSY = false;
+        return alert('Payment could not start: ' + (err.message || err));
+      }
 
       const options = {
-        key: RAZORPAY_KEY_ID,
-        amount: amountINR * 100,
-        currency: "INR",
+        key: order.keyId || RAZORPAY_KEY_ID,
+        order_id: order.orderId,
+        amount: order.amount,
+        currency: order.currency || "INR",
         name: "Thekedar Khata Pro",
         description: planLabel,
         image: "https://manish101209.github.io/Thekedar-pro/icon.png",
-        prefill: {
-          name: CONTRACTOR_PROFILE?.company || "Contractor",
-          email: CURRENT_USER.email
-        },
+        prefill: Object.assign(
+          { name: CONTRACTOR_PROFILE?.company || "Contractor", email: CURRENT_USER.email },
+          CONTRACTOR_PROFILE?.phone ? { contact: '+91' + CONTRACTOR_PROFILE.phone } : {}
+        ),
         theme: { color: "#059669" },
+        modal: { ondismiss: () => { CHECKOUT_BUSY = false; } },
         handler: async function (response) {
+          showToast('Verifying payment...');
           try {
-            const baseTime = Math.max(Date.now(), CONTRACTOR_PROFILE?.validUntil || 0);
-            const newExpiry = baseTime + (addDays * 86400000);
-
-            await db.collection('contractors').doc(CURRENT_USER.uid).update({
-              validUntil: newExpiry,
-              plan: 'rzp_' + amountINR,
-              lastPaymentId: response.razorpay_payment_id,
-              lastPaidAt: Date.now()
+            await fns.httpsCallable('verifyPayment')({
+              orderId: response.razorpay_order_id,
+              paymentId: response.razorpay_payment_id,
+              signature: response.razorpay_signature
             });
-
-            showToast(`🎉 Payment Done! ${addDays} Days Activated!`);
+            showToast(`🎉 Payment Done! ${days} Days Activated!`);
             setTimeout(() => location.reload(), 1200);
           } catch (err) {
-            alert('Payment received (ID: ' + response.razorpay_payment_id + '). Refreshing app...');
-            location.reload();
+            CHECKOUT_BUSY = false;
+            alert('Payment received (ID: ' + response.razorpay_payment_id + ') but verification failed: ' + (err.message || err) + '\nPlease send this ID on WhatsApp for help.');
           }
         }
       };
 
-      const rzp = new Razorpay(options);
-      rzp.on('payment.failed', function (resp) {
-        alert('Payment Failed: ' + resp.error.description);
-      });
-      rzp.open();
+      try {
+        const rzp = new Razorpay(options);
+        rzp.on('payment.failed', function (resp) {
+          CHECKOUT_BUSY = false;
+          alert('Payment Failed: ' + resp.error.description);
+        });
+        rzp.open();
+      } catch (err) {
+        CHECKOUT_BUSY = false;
+        alert('Payment window could not open. Check internet or disable ad-blocker, then try again.');
+      }
     }
 
     // ==================== PWA INSTALL PROMPT ====================
@@ -559,8 +908,10 @@
         welcomeSub: "For Plumbing, Civil, Electrical, POP, Tiles & All Contractors",
         totalDue: "Total Baaki (To Pay)",
         totalAdv: "Total Advance Given",
-        tabHaziri: "📋 Daily Haziri",
-        tabReport: "📊 Report & Charts",
+        tabHaziri: "📋 Haziri",
+        tabKharcha: "💰 Kharcha",
+        tabReport: "📊 Report",
+        tabTools: "🧰 Tools",
         attDateLbl: "📅 Attendance Date",
         siteLbl: "📍 Site / Location",
         markAllBtn: "✅ Mark All Present (P)",
@@ -571,8 +922,10 @@
         welcomeSub: "प्लंबिंग, सिविल, बिजली, POP, टाइल्स — सभी ठेकेदारों के लिए",
         totalDue: "कुल देना है (बाकी)",
         totalAdv: "कुल एडवांस दिया",
-        tabHaziri: "📋 रोज़ की हाज़िरी",
-        tabReport: "📊 रिपोर्ट / चार्ट",
+        tabHaziri: "📋 हाज़िरी",
+        tabKharcha: "💰 खर्चा",
+        tabReport: "📊 रिपोर्ट",
+        tabTools: "🧰 टूल्स",
         attDateLbl: "📅 हाज़िरी तारीख",
         siteLbl: "📍 साइट / जगह",
         markAllBtn: "✅ सबको हाज़िर करें (P)",
@@ -604,11 +957,37 @@
     let PASSBOOK_STAFF_DATA = null;
     let PASSBOOK_CONTRACTOR_NAME = "";
     let AUTH_MODE = 'login';
+    let SIGNUP_DONE = null;
+
+    // Plans & roles
+    const TRIAL_DAYS = 30;          // keep in sync with firestore.rules and functions/index.js
+    const FREE_WORKER_LIMIT = 5;    // free plan: haziri/payments for 5 active workers
+    let OWNER_UID = null;           // whose khata is open (the contractor's uid, also for a munshi)
+    let IS_MUNSHI = false;
+    let IS_ADMIN = false;
+    let IS_PRO = false;             // trial, paid plan or admin
+    let IS_TRIAL = false;
+    let PLAN_DAYS_LEFT = 0;
+    let EXPENSES = [];
 
     function getTodayISO() {
       const now = new Date();
-      const ist = new Date(now.getTime() + (5.5 * 3600000) + (now.getTimezoneOffset() * 60000));
+      // toISOString() is always UTC, so shifting by +5:30 gives the IST calendar date.
+      const ist = new Date(now.getTime() + (5.5 * 3600000));
       return ist.toISOString().split('T')[0];
+    }
+
+    // Plan end in ms. New trials store only createdAt (server time) → trial = createdAt + 30 days.
+    function planExpiry(p) {
+      if (!p) return 0;
+      if (Number(p.validUntil)) return Number(p.validUntil);
+      const created = p.createdAt && typeof p.createdAt.toMillis === 'function' ? p.createdAt.toMillis() : Number(p.createdAt) || 0;
+      return p.plan === 'trial' && created ? created + TRIAL_DAYS * 86400000 : 0;
+    }
+
+    // Newest payment first, whatever order Firestore stored them in.
+    function byNewestPayment(a, b) {
+      return String(b.date || '').localeCompare(String(a.date || '')) || String(b.id || '').localeCompare(String(a.id || ''));
     }
 
     function formatDMY(iso) {
@@ -626,24 +1005,125 @@
 
     // ==================== STARTUP & MAGIC LINK AUTO-LOGIN ====================
     window.addEventListener('DOMContentLoaded', async () => {
+      updateOnlineBadge();
       const today = getTodayISO();
       document.getElementById('attDate').value = today;
       document.getElementById('payDate').value = today;
       document.getElementById('reportDateInput').value = today;
 
       const params = new URLSearchParams(window.location.search);
-      const magicToken = params.get('staff');
-      const savedStaffToken = localStorage.getItem('TK_SAVED_STAFF_TOKEN');
+      const linkCode = params.get('pb');
+      const oldLink = params.get('staff');
+      localStorage.removeItem('TK_SAVED_STAFF_TOKEN'); // old PIN-based token, no longer valid
+      const savedCode = localStorage.getItem('TK_PB_CODE');
 
-      if (magicToken) {
-        localStorage.setItem('TK_SAVED_STAFF_TOKEN', magicToken);
-        await openMagicStaffPassbook(magicToken);
-        return;
-      } else if (savedStaffToken) {
-        await openMagicStaffPassbook(savedStaffToken);
-        return;
+      if (linkCode) {
+        await openPassbookByCode(linkCode, true);
+      } else if (oldLink) {
+        switchLoginRole('staff');
+        showAuthError('Yeh passbook link purana hai. Apne Thekedar se naya link maangein.');
+      } else if (savedCode) {
+        await openPassbookByCode(savedCode, false);
       }
     });
+
+    function showAuthError(msg) {
+      const errEl = document.getElementById('authErrorMsg');
+      errEl.innerText = msg;
+      errEl.classList.remove('hidden');
+    }
+
+    // ==================== PASSBOOK CODES ====================
+    // 8 random chars from a 32-letter alphabet (no 0/O/1/I) = ~1 trillion combinations.
+    const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    function newPassbookCode() {
+      const bytes = new Uint8Array(8);
+      crypto.getRandomValues(bytes);
+      return Array.from(bytes, b => CODE_ALPHABET[b % 32]).join('');
+    }
+
+    function passbookRef(code) {
+      return db.collection('passbooks').doc(code);
+    }
+
+    function staffRef(staffId) {
+      return db.collection('contractors').doc(OWNER_UID).collection('staff').doc(staffId);
+    }
+
+    // Public copy of one worker's khata (no phone number). Read-only for the worker.
+    function passbookPayload(s) {
+      return {
+        ownerUid: OWNER_UID,
+        staffId: s.id,
+        company: CONTRACTOR_PROFILE?.company || 'Contractor Passbook',
+        name: s.name,
+        rate: s.rate,
+        openingBal: Number(s.openingBal) || 0,
+        activeStatus: s.activeStatus || 'ACTIVE',
+        attMap: s.attMap || {},
+        payments: s.payments || []
+      };
+    }
+
+    // Creates the passbook code inside a transaction on the staff doc, so two phones
+    // migrating at once can't give one worker two codes. Retries if a code is already
+    // taken (rules reject overwriting another contractor's code).
+    async function createPassbookFor(s) {
+      for (let i = 0; i < 5; i++) {
+        const code = newPassbookCode();
+        try {
+          const finalCode = await db.runTransaction(async tx => {
+            const snap = await tx.get(staffRef(s.id));
+            const existing = snap.exists ? snap.data().passbookCode : null;
+            if (existing) return existing;
+            tx.set(passbookRef(code), passbookPayload(s));
+            tx.update(staffRef(s.id), { passbookCode: code });
+            return code;
+          });
+          s.passbookCode = finalCode;
+          return finalCode;
+        } catch (e) {
+          if (e.code !== 'permission-denied') throw e;
+        }
+      }
+      throw new Error('Could not create passbook code');
+    }
+
+    // Best-effort update of a worker's public passbook copy. Runs AFTER the staff doc
+    // is saved, so a broken copy never blocks attendance/payments. If the small update
+    // fails (e.g. the copy is missing), rewrite the whole copy from local data.
+    async function mirrorWrite(s, data) {
+      if (!s.passbookCode) return; // re-synced on next load
+      try {
+        await passbookRef(s.passbookCode).update(data);
+      } catch (e) {
+        try { await passbookRef(s.passbookCode).set(passbookPayload(s)); }
+        catch (e2) { console.error('Passbook copy update failed', s.id, e2); }
+      }
+    }
+
+    function stableJson(v) {
+      if (Array.isArray(v)) return '[' + v.map(stableJson).join(',') + ']';
+      if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + stableJson(v[k])).join(',') + '}';
+      return JSON.stringify(v ?? null);
+    }
+
+    // On load, fix any passbook copy that drifted from the staff doc (writes from an old
+    // app version, or a phone that hadn't seen the code yet).
+    async function resyncMirrors(list) {
+      for (const s of list) {
+        if (!s.passbookCode) continue;
+        try {
+          const want = passbookPayload(s);
+          const snap = await passbookRef(s.passbookCode).get();
+          if (!snap.exists || stableJson(snap.data()) !== stableJson(want)) {
+            await passbookRef(s.passbookCode).set(want);
+          }
+        } catch (e) {
+          console.error('Passbook resync failed', s.id, e);
+        }
+      }
+    }
 
     function switchLoginRole(role) {
       document.getElementById('authErrorMsg').classList.add('hidden');
@@ -660,34 +1140,113 @@
       }
     }
 
+    // Eye button: show/hide the password while typing it.
+    function togglePassVisible() {
+      const el = document.getElementById('authPass');
+      const btn = document.getElementById('passEyeBtn');
+      const show = el.type === 'password';
+      el.type = show ? 'text' : 'password';
+      btn.innerText = show ? '🙈' : '👁️';
+      btn.setAttribute('aria-label', show ? 'Password chhupayein' : 'Password dikhayein');
+      el.focus();
+    }
+
     function setAuthMode(mode) {
       AUTH_MODE = mode;
-      if (mode === 'signup') {
-        document.getElementById('signupExtraFields').classList.remove('hidden');
-        document.getElementById('modeSignupTab').className = 'py-2 text-xs font-extrabold rounded-lg bg-sky-600 text-white shadow-xs cursor-pointer';
-        document.getElementById('modeLoginTab').className = 'py-2 text-xs font-extrabold rounded-lg text-slate-600 cursor-pointer';
-        document.getElementById('btnContractorAuth').innerText = 'Start 7-Day Free Trial →';
-      } else {
-        document.getElementById('signupExtraFields').classList.add('hidden');
-        document.getElementById('modeLoginTab').className = 'py-2 text-xs font-extrabold rounded-lg bg-white text-sky-700 shadow-xs cursor-pointer';
-        document.getElementById('modeSignupTab').className = 'py-2 text-xs font-extrabold rounded-lg text-slate-600 cursor-pointer';
-        document.getElementById('btnContractorAuth').innerText = 'Login to Dashboard';
+      const signup = mode === 'signup';
+      document.getElementById('signupExtraFields').classList.toggle('hidden', !signup);
+      document.getElementById('emailField').classList.toggle('hidden', !signup);
+      document.getElementById('forgotPassBox').classList.toggle('hidden', signup);
+      const idEl = document.getElementById('authPhone');
+      document.getElementById('authIdLabel').innerText = signup ? '📱 Mobile Number' : '📱 Mobile Number ya Gmail';
+      idEl.placeholder = signup ? '98765 43210' : '98765 43210 ya name@gmail.com';
+      idEl.inputMode = signup ? 'numeric' : 'text';
+      document.getElementById('authPass').autocomplete = signup ? 'new-password' : 'current-password';
+      document.getElementById('modeSignupTab').className = signup ? 'py-2 text-xs font-extrabold rounded-lg bg-sky-600 text-white shadow-xs cursor-pointer' : 'py-2 text-xs font-extrabold rounded-lg text-slate-600 cursor-pointer';
+      document.getElementById('modeLoginTab').className = signup ? 'py-2 text-xs font-extrabold rounded-lg text-slate-600 cursor-pointer' : 'py-2 text-xs font-extrabold rounded-lg bg-white text-sky-700 shadow-xs cursor-pointer';
+      document.getElementById('btnContractorAuth').innerText = signup ? 'Start 30-Day Free Trial →' : 'Login to Dashboard';
+      document.getElementById('authErrorMsg').classList.add('hidden');
+    }
+
+    // ==================== LOGIN: mobile number or Gmail + password (free, no SMS) ====================
+    // Every account is a Gmail + password, so "forgot password" emails a reset link (free).
+    // phoneIndex maps the mobile number to the account; only Cloud Functions can read it.
+    const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    function normalizePhone(raw) {
+      let d = String(raw || '').replace(/\D/g, '');
+      if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+      if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+      return /^[6-9]\d{9}$/.test(d) ? d : null;
+    }
+
+    // Munshi list: show the number when we know it.
+    function displayId(email, phone) {
+      return phone ? '+91 ' + phone : String(email || '');
+    }
+
+    function friendlyAuthError(e) {
+      const m = {
+        'auth/email-already-in-use': 'Is Gmail se account pehle se bana hai — "Existing Login" se login karein.',
+        'auth/invalid-email': 'Gmail address sahi nahi hai.',
+        'auth/invalid-credential': 'Number/Gmail ya password galat hai.',
+        'auth/wrong-password': 'Password galat hai.',
+        'auth/user-not-found': 'Is Gmail se koi account nahi mila — "Create New Account" karein.',
+        'auth/too-many-requests': 'Bahut baar galat koshish — thodi der baad try karein.',
+        'auth/network-request-failed': 'Internet check karein.',
+        'auth/weak-password': 'Password kam se kam 6 akshar ka rakhein.',
+        'auth/popup-closed-by-user': 'Google login band kar diya gaya.',
+        'phone-taken': 'Is mobile number se account pehle se bana hai — "Existing Login" se login karein, ya "Password bhool gaye?" dabayein.',
+        'functions/not-found': 'Is number se koi account nahi mila — "Create New Account" karein.',
+        'functions/permission-denied': 'Number ya password galat hai.',
+        'functions/resource-exhausted': 'Bahut baar galat koshish — thodi der baad try karein.',
+        'functions/unavailable': 'Internet check karein.',
+        'functions/internal': 'Server se jawab nahi aaya — internet check karke dobara try karein.'
+      };
+      return m[e.code] || e.message;
+    }
+
+    // Ask the phone's password manager (Google Password Manager) to save the login for autofill.
+    function saveLoginToPhone(id, password) {
+      try {
+        if (window.PasswordCredential && navigator.credentials) {
+          navigator.credentials.store(new PasswordCredential({ id, password })).catch(() => {});
+        }
+      } catch (e) { /* not supported: browser's own form save still works */ }
+    }
+
+    async function loginWithGoogle() {
+      document.getElementById('authErrorMsg').classList.add('hidden');
+      try {
+        await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+      } catch (e) {
+        if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') {
+          return auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider());
+        }
+        showAuthError(friendlyAuthError(e));
       }
     }
 
     async function submitContractorAuth() {
-      const email = document.getElementById('authEmail').value.trim();
+      const idRaw = document.getElementById('authPhone').value.trim();
       const pass = document.getElementById('authPass').value.trim();
       const company = document.getElementById('regCompany').value.trim() || 'My Contracting Works';
       const category = document.getElementById('regCategory').value;
       const errEl = document.getElementById('authErrorMsg');
       errEl.classList.add('hidden');
 
-      if (!email || pass.length < 6) {
-        errEl.innerText = 'Enter valid email and 6+ character password.';
-        errEl.classList.remove('hidden');
-        return;
+      const phone = normalizePhone(idRaw);
+      let email = '';
+      if (AUTH_MODE === 'signup') {
+        if (!phone) return showAuthError('Sahi 10 ankon ka mobile number dalein (6, 7, 8 ya 9 se shuru).');
+        email = document.getElementById('authEmail').value.trim().toLowerCase();
+        if (!EMAIL_RE.test(email)) return showAuthError('Sahi Gmail dalein — password bhoolne par isi par link aayega.');
+      } else if (EMAIL_RE.test(idRaw)) {
+        email = idRaw.toLowerCase();
+      } else if (!phone) {
+        return showAuthError('Apna 10 ankon ka mobile number ya Gmail dalein.');
       }
+      if (pass.length < 6) return showAuthError('Password kam se kam 6 akshar ka rakhein.');
 
       const btn = document.getElementById('btnContractorAuth');
       const oldTxt = btn.innerText;
@@ -696,16 +1255,41 @@
 
       try {
         if (AUTH_MODE === 'signup') {
-          const cred = await auth.createUserWithEmailAndPassword(email, pass);
-          const trialEnd = Date.now() + (7 * 86400000);
-          await db.collection('contractors').doc(cred.user.uid).set({
-            email, company, category, createdAt: Date.now(), validUntil: trialEnd, plan: 'trial'
-          });
+          // The auth listener waits on this so it doesn't write a default profile first.
+          let finishSignup;
+          SIGNUP_DONE = new Promise(r => { finishSignup = r; });
+          try {
+            const cred = await auth.createUserWithEmailAndPassword(email, pass);
+            // Claim the mobile number. Fails if someone already registered it.
+            try {
+              await db.collection('phoneIndex').doc(phone).set({ uid: cred.user.uid, email, createdAt: Date.now() });
+            } catch (e) {
+              await cred.user.delete().catch(() => {});
+              throw { code: e.code === 'permission-denied' ? 'phone-taken' : e.code, message: e.message };
+            }
+            cred.user.sendEmailVerification().catch(() => {});
+            // A munshi signs up with the number their contractor added — no own trial account.
+            const munshi = await db.collection('munshiIndex').doc(email).get().catch(() => null);
+            if (!munshi || !munshi.exists) {
+              // Trial length comes from the server clock (createdAt + 30 days), not the phone's clock.
+              await db.collection('contractors').doc(cred.user.uid).set({
+                email, phone, company, category, createdAt: FieldValue.serverTimestamp(), plan: 'trial'
+              });
+            }
+          } finally {
+            finishSignup();
+          }
         } else {
+          if (!email) {
+            // Number login: the server checks the password and tells us which Gmail it belongs to.
+            const res = await fns.httpsCallable('phoneLogin')({ phone, password: pass });
+            email = res.data.email;
+          }
           await auth.signInWithEmailAndPassword(email, pass);
         }
+        saveLoginToPhone(phone || email, pass);
       } catch (e) {
-        errEl.innerText = e.message;
+        errEl.innerText = friendlyAuthError(e);
         errEl.classList.remove('hidden');
         btn.innerText = oldTxt;
         btn.disabled = false;
@@ -715,53 +1299,173 @@
     auth.onAuthStateChanged(async (user) => {
       if (!user) return;
       localStorage.removeItem('TK_SAVED_STAFF_TOKEN');
+      localStorage.removeItem('TK_PB_CODE');
       CURRENT_USER = user;
+      OWNER_UID = user.uid;
+      IS_MUNSHI = false;
+      if (SIGNUP_DONE) { await SIGNUP_DONE; SIGNUP_DONE = null; }
+      if (auth.currentUser !== user) return; // signup was rolled back (number already taken)
 
-      const doc = await db.collection('contractors').doc(user.uid).get();
-      if (!doc.exists) {
-        CONTRACTOR_PROFILE = { email: user.email, company: 'My Business', validUntil: Date.now() + (7 * 86400000), plan: 'trial' };
-        await db.collection('contractors').doc(user.uid).set(CONTRACTOR_PROFILE);
-      } else {
-        CONTRACTOR_PROFILE = doc.data();
+      // Munshi? Their contractor added this email in munshiIndex.
+      const munshiOwner = await findMunshiOwner(user);
+      if (munshiOwner) {
+        if (!auth.currentUser.emailVerified) return showMunshiWait();
+        IS_MUNSHI = true;
+        OWNER_UID = munshiOwner;
       }
 
-      const isAdmin = user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase();
-      const daysLeft = Math.ceil((CONTRACTOR_PROFILE.validUntil - Date.now()) / 86400000);
+      try {
+        const ref = db.collection('contractors').doc(OWNER_UID);
+        let doc = await ref.get();
+        if (!doc.exists) {
+          if (IS_MUNSHI) throw new Error('Thekedar ka account nahi mila');
+          await ref.set({ email: user.email, company: 'My Business', createdAt: FieldValue.serverTimestamp(), plan: 'trial' });
+          doc = await ref.get();
+        }
+        CONTRACTOR_PROFILE = doc.data();
+      } catch (e) {
+        console.error(e);
+        document.getElementById('logoutBtn').classList.remove('hidden');
+        showAuthError('Account load nahi hua: ' + e.message + ' — Internet check karein, ya Exit dabakar dobara login karein.');
+        return;
+      }
+
+      IS_ADMIN = !IS_MUNSHI && user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+      if (IS_ADMIN && !user.emailVerified) {
+        user.sendEmailVerification().catch(() => {});
+        showToast('📧 Admin: verify your email (link sent), then log in again');
+      }
+      PLAN_DAYS_LEFT = Math.ceil((planExpiry(CONTRACTOR_PROFILE) - Date.now()) / 86400000);
+      IS_PRO = IS_ADMIN || PLAN_DAYS_LEFT > 0;
+      IS_TRIAL = CONTRACTOR_PROFILE.plan === 'trial' && !Number(CONTRACTOR_PROFILE.validUntil);
 
       document.getElementById('logoutBtn').classList.remove('hidden');
       document.getElementById('headerTitle').innerText = CONTRACTOR_PROFILE.company;
-      document.getElementById('headerSub').innerText = CONTRACTOR_PROFILE.category || 'Contractor Khata';
+      document.getElementById('headerSub').innerText = IS_MUNSHI ? '👤 Munshi Login' : (CONTRACTOR_PROFILE.category || 'Contractor Khata');
 
-      const msg = encodeURIComponent(`Hi, I need help with Thekedar Khata Pro. My email is: ${user.email}`);
+      const msg = encodeURIComponent(`Hi, I need help with Thekedar Khata Pro. My login is: ${user.email}`);
       document.getElementById('waUpgradeHelp').href = `https://wa.me/${ADMIN_WHATSAPP}?text=${msg}`;
 
-      if (!isAdmin && daysLeft <= 0) {
-        document.getElementById('authScreen').classList.add('hidden');
-        document.getElementById('contractorApp').classList.add('hidden');
-        document.getElementById('paywallScreen').classList.remove('hidden');
-        document.getElementById('backToAppBox').classList.add('hidden');
+      // Munshi access is a Pro feature of the contractor's plan.
+      if (IS_MUNSHI && !IS_PRO) {
+        showAuthError(`${CONTRACTOR_PROFILE.company} ka Pro plan khatam ho gaya hai. Munshi login sirf Pro plan mein chalta hai — Thekedar se baat karein.`);
         return;
       }
 
       document.getElementById('authScreen').classList.add('hidden');
       document.getElementById('paywallScreen').classList.add('hidden');
+      document.getElementById('munshiWaitScreen').classList.add('hidden');
       document.getElementById('contractorApp').classList.remove('hidden');
 
-      if (isAdmin) {
-        document.getElementById('adminBtn').classList.remove('hidden');
-        document.getElementById('planStatusText').innerText = '👑 Admin Master Account';
-        document.getElementById('upgradeTopBtn').classList.add('hidden');
-      } else {
-        document.getElementById('planStatusText').innerText = `● Active (${daysLeft} Days Left)`;
-      }
-
+      renderPlanBanner();
+      applyRoleUI();
+      renderSiteOptions();
       loadContractorStaff();
     });
 
-    function showPaywallManual() {
+    // Returns the contractor uid if this email was added as a munshi, else null.
+    // Remembers the answer on the phone so a munshi can open the app offline.
+    async function findMunshiOwner(user) {
+      if (!user.email) return null;
+      const cacheKey = 'TK_MUNSHI_OWNER_' + user.uid;
+      try {
+        if (!user.emailVerified) {
+          await user.reload(); // picks up a verification done in another tab/app
+          if (auth.currentUser.emailVerified) await auth.currentUser.getIdToken(true);
+        }
+        const snap = await db.collection('munshiIndex').doc(user.email.toLowerCase()).get();
+        const owner = snap.exists ? snap.data().ownerUid : null;
+        if (owner) localStorage.setItem(cacheKey, owner); else localStorage.removeItem(cacheKey);
+        return owner;
+      } catch (e) {
+        console.warn('Munshi check failed', e);
+        return localStorage.getItem(cacheKey);
+      }
+    }
+
+    function showMunshiWait() {
+      document.getElementById('authScreen').classList.add('hidden');
+      document.getElementById('contractorApp').classList.add('hidden');
+      document.getElementById('munshiWaitScreen').classList.remove('hidden');
+      document.getElementById('logoutBtn').classList.remove('hidden');
+      document.getElementById('munshiWaitText').innerText =
+        `${CURRENT_USER.email} par verification link bheja gaya hai. Link kholein (Spam folder bhi dekhein), phir neeche button dabayein.`;
+    }
+
+    async function resendVerification() {
+      try { await auth.currentUser.sendEmailVerification(); showToast('📧 Link bhej diya'); }
+      catch (e) { showToast('⚠️ ' + (e.code === 'auth/too-many-requests' ? 'Thodi der baad try karein' : e.message)); }
+    }
+
+    async function recheckMunshiVerified() {
+      await auth.currentUser.reload();
+      if (!auth.currentUser.emailVerified) return showToast('Abhi verify nahi hua — email ka link kholein');
+      await auth.currentUser.getIdToken(true);
+      location.reload();
+    }
+
+    function renderPlanBanner() {
+      const txt = document.getElementById('planStatusText');
+      const btn = document.getElementById('upgradeTopBtn');
+      btn.classList.toggle('hidden', IS_ADMIN || IS_MUNSHI);
+      if (IS_ADMIN) {
+        document.getElementById('adminBtn').classList.remove('hidden');
+        txt.innerText = '👑 Admin Master Account';
+      } else if (IS_MUNSHI) {
+        txt.innerText = `👤 Munshi • ${CONTRACTOR_PROFILE.company}`;
+      } else if (IS_PRO && IS_TRIAL) {
+        txt.innerText = `🎁 Free Trial: ${PLAN_DAYS_LEFT} din baaki (sab features)`;
+        btn.innerText = 'Pro lein';
+      } else if (IS_PRO) {
+        txt.innerText = `⚡ Pro • ${PLAN_DAYS_LEFT} din baaki`;
+        btn.innerText = 'Renew';
+      } else {
+        txt.innerText = `🆓 Free Plan • ${FREE_WORKER_LIMIT} workers tak`;
+        txt.className = 'font-bold text-sky-300';
+        btn.innerText = '⚡ Pro lein';
+      }
+    }
+
+    // A munshi only marks haziri, payments and kharcha.
+    function applyRoleUI() {
+      ['addStaffBtn', 'editWorkerBox', 'settleBox', 'sitesCard', 'munshiCard'].forEach(id => {
+        document.getElementById(id).classList.toggle('hidden', IS_MUNSHI);
+      });
+    }
+
+    // Pro-only features: returns true if allowed, else opens the plan screen.
+    function requirePro(what) {
+      if (IS_PRO) return true;
+      if (IS_MUNSHI) { showToast('Yeh feature Thekedar ke Pro plan mein hai'); return false; }
+      showPaywallManual(`"${what}" Pro feature hai. Free plan mein ${FREE_WORKER_LIMIT} workers ka khata hamesha free hai.`);
+      return false;
+    }
+
+    // Free plan: haziri/payments only for the first 5 active workers (oldest first).
+    function freeLockedIds() {
+      if (IS_PRO) return new Set();
+      const active = STAFF_LIST.filter(s => s.activeStatus !== 'INACTIVE')
+        .sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
+      return new Set(active.slice(FREE_WORKER_LIMIT).map(s => s.id));
+    }
+
+    function isFreeLocked(s) {
+      return freeLockedIds().has(s.id);
+    }
+
+    // After "Hisab Band", days up to lockedUntil can't be changed.
+    function isDateLocked(s, date) {
+      return !!(s.lockedUntil && date && date <= s.lockedUntil);
+    }
+
+    function showPaywallManual(reason) {
       document.getElementById('contractorApp').classList.add('hidden');
       document.getElementById('paywallScreen').classList.remove('hidden');
       document.getElementById('backToAppBox').classList.remove('hidden');
+      const r = document.getElementById('paywallReason');
+      r.innerText = typeof reason === 'string' ? reason : '';
+      r.classList.toggle('hidden', typeof reason !== 'string');
+      window.scrollTo({ top: 0 });
     }
 
     function closePaywallToApp() {
@@ -769,17 +1473,119 @@
       document.getElementById('contractorApp').classList.remove('hidden');
     }
 
+    async function sendPasswordReset() {
+      const idRaw = document.getElementById('authPhone').value.trim();
+      const digits = normalizePhone(idRaw);
+      if (digits) {
+        // Number: the server finds the account's Gmail and Firebase emails the reset link (free).
+        try {
+          const res = await fns.httpsCallable('phoneResetPassword')({ phone: digits });
+          return showAuthError(`📧 Password reset link ${res.data.hint} par bhej diya gaya hai. Gmail kholein (Spam bhi dekhein), link se naya password banayein, phir yahan login karein.`);
+        } catch (e) {
+          if (e.code === 'functions/not-found') return showAuthError('Is number se koi account nahi mila — "Create New Account" karein.');
+          return showAuthError('Link nahi gaya: ' + friendlyAuthError(e) + ' Gmail bhi band hai to WhatsApp support se baat karein.');
+        }
+      }
+      const email = EMAIL_RE.test(idRaw) ? idRaw : '';
+      if (!email) return showAuthError('Pehle upar apna mobile number ya Gmail dalein, phir "Password bhool gaye?" dabayein.');
+      try {
+        await auth.sendPasswordResetEmail(email);
+      } catch (e) {
+        if (e.code === 'auth/invalid-email') return showAuthError('Email address sahi nahi hai.');
+        // Other errors (e.g. no such user) get the same message, so emails can't be probed.
+      }
+      showAuthError('📧 Agar yeh email registered hai, to password reset link bhej diya gaya hai. Inbox/Spam check karein.');
+    }
+
+    // Play Store requires in-app account deletion. Deletes staff, passbook copies,
+    // the profile and finally the login itself.
+    async function deleteMyAccount() {
+      if (!CURRENT_USER) return;
+      const warn = IS_MUNSHI
+        ? 'Aapka munshi login HAMESHA ke liye delete ho jayega. (Thekedar ka khata safe rahega.)\n\nContinue?'
+        : 'Aapka account, sabhi workers, haziri, kharcha aur payment records HAMESHA ke liye delete ho jayenge. Yeh wapas nahi aayega.\n\nContinue?';
+      if (!confirm(warn)) return;
+      const typed = prompt('Confirm karne ke liye DELETE type karein:');
+      if (typed !== 'DELETE') return showToast('Cancelled');
+      const usesPassword = CURRENT_USER.providerData.some(p => p.providerId === 'password');
+      try {
+        if (usesPassword) {
+          const pass = prompt('Security ke liye apna password dalein:');
+          if (!pass) return showToast('Cancelled');
+          const cred = firebase.auth.EmailAuthProvider.credential(CURRENT_USER.email, pass);
+          await CURRENT_USER.reauthenticateWithCredential(cred);
+        } else {
+          await CURRENT_USER.reauthenticateWithPopup(new firebase.auth.GoogleAuthProvider());
+        }
+      } catch (e) {
+        return alert(usesPassword ? 'Password galat hai. Account delete nahi hua.' : 'Google se dobara login nahi hua. Account delete nahi hua.');
+      }
+
+      showToast('Deleting... please wait');
+      try {
+        const uid = CURRENT_USER.uid;
+        if (IS_MUNSHI) {
+          // Leave the contractor's khata alone; only remove this login's munshi entry.
+          await db.collection('munshiIndex').doc(CURRENT_USER.email.toLowerCase()).delete().catch(() => {});
+        } else {
+          const snap = await db.collection('contractors').doc(uid).collection('staff').get();
+          for (const d of snap.docs) {
+            const code = d.data().passbookCode;
+            if (code) await passbookRef(code).delete().catch(() => {});
+            await d.ref.delete();
+          }
+          const exp = await db.collection('contractors').doc(uid).collection('expenses').get();
+          for (const d of exp.docs) await d.ref.delete();
+          const mun = await db.collection('munshiIndex').where('ownerUid', '==', uid).get();
+          for (const d of mun.docs) await d.ref.delete();
+        }
+        // Free the mobile number so it can be used again.
+        const phones = await db.collection('phoneIndex').where('uid', '==', uid).get().catch(() => null);
+        if (phones) for (const d of phones.docs) await d.ref.delete().catch(() => {});
+        await db.collection('contractors').doc(uid).delete().catch(e => { if (!IS_MUNSHI) throw e; });
+        await CURRENT_USER.delete();
+      } catch (e) {
+        console.error(e);
+        return alert('Delete poora nahi hua: ' + e.message + '\nDobara try karein ya WhatsApp par contact karein.');
+      }
+      localStorage.clear();
+      alert('Aapka account aur sara data delete ho gaya hai.');
+      window.location.href = window.location.href.split('?')[0];
+    }
+
     function logoutAll() {
       localStorage.removeItem('TK_SAVED_STAFF_TOKEN');
+      localStorage.removeItem('TK_PB_CODE');
       if (CURRENT_USER) auth.signOut();
       window.location.href = window.location.href.split('?')[0];
     }
 
     // ==================== LOAD & CALCULATE CONTRACTOR STAFF ====================
     async function loadContractorStaff() {
-      const snap = await db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').get();
-      STAFF_LIST = snap.docs.map(d => recomputeStaffStats({ id: d.id, ...d.data() }));
+      try {
+        const snap = await db.collection('contractors').doc(OWNER_UID).collection('staff').get();
+        STAFF_LIST = snap.docs.map(d => recomputeStaffStats({ id: d.id, ...d.data() }));
+      } catch (e) {
+        console.error(e);
+        return showToast('⚠️ Could not load staff. Check internet.');
+      }
       renderStaffCards();
+      loadExpenses();
+
+      // A munshi can't create or rewrite passbook copies; the contractor's phone does that.
+      if (IS_MUNSHI) return;
+
+      // Repair drifted passbook copies in the background.
+      resyncMirrors(STAFF_LIST.filter(s => s.passbookCode));
+
+      // One-time migration: workers from the old PIN system get a secure passbook code.
+      const missing = STAFF_LIST.filter(s => !s.passbookCode);
+      if (missing.length) {
+        for (const s of missing) {
+          try { await createPassbookFor(s); } catch (e) { console.error('Passbook migrate failed', s.id, e); }
+        }
+        showToast('🔐 Passbook links updated — please resend links to workers');
+      }
     }
 
     function recomputeStaffStats(s) {
@@ -801,25 +1607,22 @@
       return { ...s, attMap, payments, openingBal, presentDays, totalEarned, totalPaid, balance };
     }
 
+    const MAIN_TABS = { att: ['tabAttBtn', 'sectionAtt'], exp: ['tabExpBtn', 'sectionExp'], chart: ['tabChartBtn', 'sectionChart'], tools: ['tabToolsBtn', 'sectionTools'] };
     function switchMainTab(tab) {
-      if (tab === 'att') {
-        document.getElementById('tabAttBtn').className = 'py-2 text-xs font-extrabold rounded-lg bg-white text-sky-700 shadow-xs cursor-pointer';
-        document.getElementById('tabChartBtn').className = 'py-2 text-xs font-extrabold rounded-lg text-slate-600 cursor-pointer';
-        document.getElementById('sectionAtt').classList.remove('hidden');
-        document.getElementById('sectionChart').classList.add('hidden');
-      } else {
-        document.getElementById('tabChartBtn').className = 'py-2 text-xs font-extrabold rounded-lg bg-white text-sky-700 shadow-xs cursor-pointer';
-        document.getElementById('tabAttBtn').className = 'py-2 text-xs font-extrabold rounded-lg text-slate-600 cursor-pointer';
-        document.getElementById('sectionChart').classList.remove('hidden');
-        document.getElementById('sectionAtt').classList.add('hidden');
-        initCharts();
-      }
+      if (tab === 'exp' && !requirePro('Kharcha khata')) return;
+      Object.entries(MAIN_TABS).forEach(([key, [btnId, secId]]) => {
+        const on = key === tab;
+        document.getElementById(btnId).className = 'py-2 text-[11px] font-extrabold rounded-lg cursor-pointer ' + (on ? 'bg-white text-sky-700 shadow-xs' : 'text-slate-600');
+        document.getElementById(secId).classList.toggle('hidden', !on);
+      });
+      if (tab === 'chart') initCharts();
+      if (tab === 'exp') initExpenses();
+      if (tab === 'tools') initTools();
     }
 
     function closeAllPanels() {
-      document.getElementById('addStaffBox').classList.add('hidden');
-      document.getElementById('payBox').classList.add('hidden');
-      document.getElementById('detailPanel').classList.add('hidden');
+      ['addStaffBox', 'payBox', 'detailPanel', 'voiceBox', 'msgBox'].forEach(id => document.getElementById(id).classList.add('hidden'));
+      document.getElementById('upiHint').classList.add('hidden');
     }
 
     function toggleInitInput() {
@@ -827,70 +1630,114 @@
       document.getElementById('newStInitAmt').classList.toggle('hidden', val === 'NONE');
     }
 
+    function activeWorkerCount() {
+      return STAFF_LIST.filter(s => s.activeStatus !== 'INACTIVE').length;
+    }
+
     function openAddStaffBox() {
+      if (IS_MUNSHI) return showToast('Naya worker sirf Thekedar add kar sakta hai');
+      if (!IS_PRO && activeWorkerCount() >= FREE_WORKER_LIMIT) {
+        return requirePro(`${FREE_WORKER_LIMIT} se zyada workers`);
+      }
       closeAllPanels();
       document.getElementById('addStaffBox').classList.remove('hidden');
     }
 
+    const UPI_RE = /^[\w.\-]{2,256}@[a-zA-Z][a-zA-Z0-9]{1,63}$/;
+
     async function createNewStaff() {
       const name = document.getElementById('newStName').value.trim();
       const phone = document.getElementById('newStPhone').value.trim();
+      const upi = document.getElementById('newStUpi').value.trim();
       const rate = Number(document.getElementById('newStRate').value);
       const initType = document.getElementById('newStInitType').value;
       const initAmt = Number(document.getElementById('newStInitAmt').value) || 0;
 
       if (!name || rate <= 0) return showToast('⚠️ Name and Rate required!');
+      if (upi && !UPI_RE.test(upi)) return showToast('⚠️ UPI ID sahi nahi hai (e.g. raju@ybl)');
+      if (!IS_PRO && activeWorkerCount() >= FREE_WORKER_LIMIT) return requirePro(`${FREE_WORKER_LIMIT} se zyada workers`);
 
       let openingBal = 0;
       if (initType === 'DUE') openingBal = initAmt;
       else if (initType === 'ADVANCE') openingBal = -initAmt;
 
-      const pin = String(Math.floor(100000 + Math.random() * 900000));
       const newDoc = {
-        name, phone, rate, pin, openingBal,
+        name, phone, upi, rate, openingBal,
         activeStatus: 'ACTIVE', attMap: {}, payments: [], createdAt: Date.now()
       };
 
-      const ref = await db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').add(newDoc);
-      await db.collection('pin_index').doc(pin).set({ contractorUid: CURRENT_USER.uid, staffId: ref.id });
+      const btn = document.getElementById('btnCreateStaff');
+      btn.disabled = true;
+      let staff;
+      try {
+        const ref = db.collection('contractors').doc(OWNER_UID).collection('staff').doc();
+        staff = { id: ref.id, ...newDoc };
+        await commitOrQueue(ref.set(newDoc), 'Worker');
+      } catch (e) {
+        console.error(e);
+        btn.disabled = false;
+        return showToast('⚠️ Save failed. Check internet and try again.');
+      }
+      btn.disabled = false;
 
-      STAFF_LIST.push(recomputeStaffStats({ id: ref.id, ...newDoc }));
+      // Worker is saved now — never ask to retry (that would add a duplicate).
+      let doneMsg = '✅ Staff Added!';
+      try {
+        await createPassbookFor(staff);
+      } catch (e) {
+        console.error(e);
+        doneMsg = '✅ Worker saved, passbook link will be created on next open';
+      }
+
+      STAFF_LIST.push(recomputeStaffStats(staff));
       document.getElementById('newStName').value = '';
       document.getElementById('newStPhone').value = '';
+      document.getElementById('newStUpi').value = '';
       document.getElementById('newStRate').value = '';
       document.getElementById('newStInitAmt').value = '';
       closeAllPanels();
       renderStaffCards();
-      showToast('✅ Staff Added!');
+      showToast(doneMsg);
     }
 
     // ==================== ATTENDANCE (P / ½ / A) & BATCH SAVE ====================
+    // Unsaved marks are kept per staff+date, so changing the date doesn't lose them.
     function onAttDateChange() {
-      PENDING_ATT = {};
       updateBatchBanner();
       renderStaffCards();
     }
 
-    function toggleAttendanceLocal(staffId, status) {
+    function hasPending(staffId) {
+      return Object.keys(PENDING_ATT).some(k => k.startsWith(staffId + '|'));
+    }
+
+    // Returns true if the mark was made. quiet = no toast (used for bulk marking).
+    function toggleAttendanceLocal(staffId, status, quiet) {
       const date = document.getElementById('attDate').value;
+      if (!date) { showToast('⚠️ Select a date first'); return false; }
       const site = document.getElementById('attSite').value.trim();
       const idx = STAFF_LIST.findIndex(s => s.id === staffId);
-      if (idx === -1) return;
+      if (idx === -1) return false;
 
       const s = STAFF_LIST[idx];
-      s.attMap[date] = { status, rate: s.rate, site };
+      if (isFreeLocked(s)) { if (!quiet) requirePro(`${FREE_WORKER_LIMIT} se zyada workers ki haziri`); return false; }
+      if (isDateLocked(s, date)) { if (!quiet) showToast(`🔒 ${s.name}: ${formatDMY(s.lockedUntil)} tak hisab band hai`); return false; }
+      const rec = { status, rate: s.rate, site };
+      s.attMap[date] = rec;
       STAFF_LIST[idx] = recomputeStaffStats(s);
-      PENDING_ATT[staffId] = true;
+      PENDING_ATT[staffId + '|' + date] = rec;
 
       updateBatchBanner();
       renderStaffCards();
+      return true;
     }
 
     function markAllPresent() {
+      let n = 0;
       STAFF_LIST.forEach(s => {
-        if (s.activeStatus !== 'INACTIVE') toggleAttendanceLocal(s.id, 'P');
+        if (s.activeStatus !== 'INACTIVE' && toggleAttendanceLocal(s.id, 'P', true)) n++;
       });
-      showToast('All Marked P • Tap Save Haziri');
+      showToast(`${n} workers P • Tap Save Haziri`);
     }
 
     function updateBatchBanner() {
@@ -898,7 +1745,7 @@
       const banner = document.getElementById('batchSaveBanner');
       if (count > 0) {
         banner.classList.remove('hidden');
-        document.getElementById('unsavedCountText').innerText = `${count} Staff Haziri Unsaved`;
+        document.getElementById('unsavedCountText').innerText = `${count} Haziri Entries Unsaved`;
       } else {
         banner.classList.add('hidden');
       }
@@ -910,21 +1757,33 @@
       const btn = document.getElementById('btnSaveBatch');
       btn.innerText = 'Saving...'; btn.disabled = true;
 
+      // Write only the changed day (attMap.<date>), never the whole map,
+      // so two phones saving different days don't erase each other.
       const batch = db.batch();
-      ids.forEach(id => {
+      const mirrors = [];
+      ids.forEach(key => {
+        const [id, date] = key.split('|');
         const s = STAFF_LIST.find(x => x.id === id);
-        if (s) {
-          const ref = db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').doc(id);
-          batch.update(ref, { attMap: s.attMap });
-        }
+        if (!s) return;
+        const rec = PENDING_ATT[key];
+        batch.update(staffRef(id), new FieldPath('attMap', date), rec);
+        mirrors.push([s, { ['attMap.' + date]: rec }]);
       });
 
-      await batch.commit();
-      PENDING_ATT = {};
-      btn.innerText = '💾 Save Haziri'; btn.disabled = false;
-      updateBatchBanner();
-      renderStaffCards();
-      showToast('✅ Haziri Saved!');
+      try {
+        const result = await commitOrQueue(batch.commit(), 'Haziri');
+        ids.forEach(key => rememberSite(PENDING_ATT[key]?.site));
+        PENDING_ATT = {};
+        savedToast(result, '✅ Haziri Saved!');
+        mirrors.forEach(([s, data]) => mirrorWrite(s, data)); // best-effort, not awaited
+      } catch (e) {
+        console.error(e);
+        showToast('⚠️ Save failed. Check internet and tap Save again.');
+      } finally {
+        btn.innerText = '💾 Save Haziri'; btn.disabled = false;
+        updateBatchBanner();
+        renderStaffCards();
+      }
     }
 
     function renderStaffCards() {
@@ -939,7 +1798,9 @@
       });
       document.getElementById('kpiPending').innerText = '₹' + totDue;
       document.getElementById('kpiAdvance').innerText = '₹' + totAdv;
+      renderAlerts();
 
+      const locked = freeLockedIds();
       const filtered = STAFF_LIST.filter(s => {
         const okStatus = showLeft || s.activeStatus !== 'INACTIVE';
         const okName = !query || s.name.toLowerCase().includes(query);
@@ -966,25 +1827,27 @@
             <div class="flex justify-between items-center gap-2">
               <div onclick="openWorkerDetail('${s.id}')" class="flex-1 cursor-pointer">
                 <div class="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
-                  ${s.name}
-                  ${PENDING_ATT[s.id] ? '<span class="w-2 h-2 rounded-full bg-amber-500"></span>' : ''}
+                  ${esc(s.name)}
+                  ${hasPending(s.id) ? '<span class="w-2 h-2 rounded-full bg-amber-500"></span>' : ''}
                 </div>
-                <div class="text-[11px] text-slate-500">Rate: <b>₹${s.rate}</b> • Days: <b>${s.presentDays}</b></div>
-                ${rec.site ? `<span class="inline-block mt-1 bg-indigo-50 text-indigo-700 text-[10px] font-bold px-2 py-0.5 rounded">📍 ${rec.site}</span>` : ''}
+                <div class="text-[11px] text-slate-500">Rate: <b>₹${esc(s.rate)}</b> • Days: <b>${s.presentDays}</b></div>
+                ${rec.site ? `<span class="inline-block mt-1 bg-indigo-50 text-indigo-700 text-[10px] font-bold px-2 py-0.5 rounded">📍 ${esc(rec.site)}</span>` : ''}
               </div>
 
-              <div class="flex gap-1.5 shrink-0">
+              ${locked.has(s.id) ? `
+              <button type="button" onclick="requirePro('${FREE_WORKER_LIMIT} se zyada workers ki haziri')" class="shrink-0 bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-extrabold px-3 py-2.5 rounded-xl cursor-pointer">🔒 Pro</button>` : `
+              <div class="flex gap-1.5 shrink-0 ${isDateLocked(s, selDate) ? 'opacity-40' : ''}">
                 <button type="button" onclick="toggleAttendanceLocal('${s.id}', 'P')" class="w-10 h-10 rounded-xl font-black text-xs border cursor-pointer ${st === 'P' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 text-slate-600 border-slate-300'}">P</button>
                 <button type="button" onclick="toggleAttendanceLocal('${s.id}', 'H')" class="w-10 h-10 rounded-xl font-black text-xs border cursor-pointer ${st === 'H' ? 'bg-amber-500 text-white border-amber-500' : 'bg-slate-50 text-slate-600 border-slate-300'}">½</button>
                 <button type="button" onclick="toggleAttendanceLocal('${s.id}', 'A')" class="w-10 h-10 rounded-xl font-black text-xs border cursor-pointer ${st === 'A' ? 'bg-rose-600 text-white border-rose-600' : 'bg-slate-50 text-slate-600 border-slate-300'}">A</button>
-              </div>
+              </div>`}
             </div>
 
             <div class="flex justify-between items-center pt-2 border-t border-slate-100">
               <div onclick="openWorkerDetail('${s.id}')" class="cursor-pointer">${balBadge}</div>
               <div class="flex gap-1.5">
                 <button type="button" onclick="openWorkerDetail('${s.id}')" class="bg-slate-100 text-slate-700 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg cursor-pointer">Khata / Slip</button>
-                <button type="button" onclick="openPaymentBox('${s.id}')" class="bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg cursor-pointer">+ ₹ Pay</button>
+                ${locked.has(s.id) ? '' : `<button type="button" onclick="openPaymentBox('${s.id}')" class="bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg cursor-pointer">+ ₹ Pay</button>`}
               </div>
             </div>
           </div>`;
@@ -1000,8 +1863,24 @@
       document.getElementById('payBoxTitle').innerText = `💸 Pay ${s.name}`;
       document.getElementById('payAmount').value = '';
       document.getElementById('payNote').value = '';
+      document.getElementById('btnUpiPay').classList.toggle('hidden', !s.upi);
+      document.getElementById('upiHint').classList.add('hidden');
       document.getElementById('payBox').classList.remove('hidden');
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // Saves one payment for a worker. Returns 'saved' or 'queued'; throws on failure.
+    async function addPayment(staffId, date, amount, note) {
+      const idx = STAFF_LIST.findIndex(s => s.id === staffId);
+      if (idx === -1) throw new Error('Worker not found');
+      const s = STAFF_LIST[idx];
+      const entry = { id: 'PAY_' + Date.now() + '_' + Math.floor(Math.random() * 1000), date, amount, note };
+      // arrayUnion adds one entry instead of overwriting the whole list.
+      const result = await commitOrQueue(staffRef(staffId).update({ payments: FieldValue.arrayUnion(entry) }), 'Payment');
+      s.payments.unshift(entry);
+      STAFF_LIST[idx] = recomputeStaffStats(s);
+      mirrorWrite(STAFF_LIST[idx], { payments: FieldValue.arrayUnion(entry) });
+      return result;
     }
 
     async function savePaymentEntry() {
@@ -1010,18 +1889,35 @@
       const amount = Number(document.getElementById('payAmount').value);
       const note = document.getElementById('payNote').value.trim() || 'Cash / Khuraki';
       if (!amount || amount <= 0) return showToast('⚠️ Enter valid amount!');
+      if (!date) return showToast('⚠️ Date chunein');
 
-      const idx = STAFF_LIST.findIndex(s => s.id === staffId);
-      if (idx === -1) return;
-
-      const s = STAFF_LIST[idx];
-      s.payments.unshift({ id: 'PAY_' + Date.now(), date, amount, note });
-      await db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').doc(staffId).update({ payments: s.payments });
-
-      STAFF_LIST[idx] = recomputeStaffStats(s);
+      const btn = document.getElementById('btnSavePay');
+      btn.disabled = true;
+      let payResult;
+      try {
+        payResult = await addPayment(staffId, date, amount, note);
+      } catch (e) {
+        console.error(e);
+        return showToast('⚠️ Payment not saved. Check internet.');
+      } finally {
+        btn.disabled = false;
+      }
       closeAllPanels();
       renderStaffCards();
-      showToast('✅ Payment Saved!');
+      savedToast(payResult, '✅ Payment Saved!');
+    }
+
+    // Opens PhonePe/GPay/Paytm with the worker's UPI ID and amount filled in (free UPI link).
+    function payViaUpi() {
+      const s = STAFF_LIST.find(x => x.id === document.getElementById('payStaffId').value);
+      if (!s || !s.upi) return;
+      const amount = Number(document.getElementById('payAmount').value);
+      if (!amount || amount <= 0) return showToast('⚠️ Pehle amount dalein');
+      const noteEl = document.getElementById('payNote');
+      if (!noteEl.value.trim()) noteEl.value = 'UPI';
+      const params = new URLSearchParams({ pa: s.upi, pn: s.name, am: String(amount), cu: 'INR', tn: 'Mazdoori ' + (CONTRACTOR_PROFILE?.company || '') });
+      document.getElementById('upiHint').classList.remove('hidden');
+      window.location.href = 'upi://pay?' + params.toString().replace(/\+/g, '%20');
     }
 
     // ==================== WORKER DETAIL, WHATSAPP SLIP & MAGIC LINK ====================
@@ -1032,7 +1928,7 @@
       ACTIVE_DETAIL_STAFF_ID = staffId;
 
       document.getElementById('detName').innerText = s.name;
-      document.getElementById('detSub').innerText = `Rate: ₹${s.rate}/day • Passbook PIN: ${s.pin}`;
+      document.getElementById('detSub').innerText = `Rate: ₹${s.rate}/day • Passbook Code: ${s.passbookCode || '(creating...)'}`;
 
       document.getElementById('detStatsGrid').innerHTML = `
         <div class="bg-slate-50 p-2 rounded-xl border border-slate-200"><div class="text-[9px] font-bold text-slate-500">DAYS</div><div class="text-xs font-black">${s.presentDays}</div></div>
@@ -1046,11 +1942,16 @@
       s.payments.forEach(p => months.add(p.date.slice(0, 7)));
 
       const mSel = document.getElementById('detMonthSelect');
-      mSel.innerHTML = Array.from(months).sort().reverse().map(m => `<option value="${m}">${m}</option>`).join('') + '<option value="ALL">All Time</option>';
+      mSel.innerHTML = Array.from(months).sort().reverse().map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('') + '<option value="ALL">All Time</option>';
 
       document.getElementById('editName').value = s.name;
       document.getElementById('editRate').value = s.rate;
       document.getElementById('editStatus').value = s.activeStatus || 'ACTIVE';
+      document.getElementById('editPhone').value = s.phone || '';
+      document.getElementById('editUpi').value = s.upi || '';
+      document.getElementById('settleInfo').innerHTML = s.lockedUntil
+        ? `🔒 <b>${esc(formatDMY(s.lockedUntil))}</b> tak hisab band <button type="button" onclick="unsettleWorker()" class="ml-1 text-sky-700 underline font-bold cursor-pointer">Kholein</button>`
+        : 'Hisab abhi band nahi hua';
 
       renderWorkerKhata();
       const panel = document.getElementById('detailPanel');
@@ -1072,7 +1973,7 @@
         else if (rec.status === 'H') { mDays += 0.5; mEarned += Math.round(r * 0.5); }
       });
 
-      const pays = s.payments.filter(p => ym === 'ALL' || p.date.startsWith(ym));
+      const pays = s.payments.filter(p => ym === 'ALL' || p.date.startsWith(ym)).sort(byNewestPayment);
       const mPaid = pays.reduce((sum, p) => sum + Number(p.amount), 0);
 
       document.getElementById('detLedgerSummary').innerHTML = `
@@ -1086,12 +1987,83 @@
         const badge = rec.status === 'P' ? '<span class="text-emerald-700 font-extrabold">P (Full)</span>'
           : rec.status === 'H' ? '<span class="text-amber-600 font-extrabold">½ (Half)</span>'
           : '<span class="text-rose-600 font-extrabold">A</span>';
-        return `<div class="flex justify-between text-xs bg-slate-50 p-2 rounded-lg"><span>${formatDMY(d)} ${rec.site ? '• ' + rec.site : ''}</span>${badge}</div>`;
+        const del = IS_MUNSHI ? '' : isDateLocked(s, d) ? '<span class="px-1.5" title="Hisab band">🔒</span>'
+          : `<button type="button" onclick="deleteAttendance('${esc(d)}')" class="text-rose-600 font-bold px-1.5 cursor-pointer" aria-label="Delete">🗑</button>`;
+        return `<div class="flex justify-between items-center gap-2 text-xs bg-slate-50 p-2 rounded-lg"><span class="flex-1">${esc(formatDMY(d))} ${rec.site ? '• ' + esc(rec.site) : ''}</span>${badge}${del}</div>`;
       }).join('') || '<p class="text-xs text-slate-400 text-center py-2">No haziri records.</p>';
 
-      document.getElementById('detPayList').innerHTML = pays.map(p => `
-        <div class="flex justify-between text-xs bg-slate-50 p-2 rounded-lg"><span>${formatDMY(p.date)} (${p.note})</span><b class="text-sky-700">₹${p.amount}</b></div>
-      `).join('') || '<p class="text-xs text-slate-400 text-center py-2">No payments.</p>';
+      document.getElementById('detPayList').innerHTML = pays.map(p => {
+        const del = IS_MUNSHI ? '' : isDateLocked(s, p.date) ? '<span class="px-1.5" title="Hisab band">🔒</span>'
+          : `<button type="button" onclick="deletePayment('${esc(p.id)}')" class="text-rose-600 font-bold px-1.5 cursor-pointer" aria-label="Delete">🗑</button>`;
+        return `<div class="flex justify-between items-center gap-2 text-xs bg-slate-50 p-2 rounded-lg"><span class="flex-1">${esc(formatDMY(p.date))} (${esc(p.note)})</span><b class="text-sky-700">₹${esc(p.amount)}</b>${del}</div>`;
+      }).join('') || '<p class="text-xs text-slate-400 text-center py-2">No payments.</p>';
+    }
+
+    // ==================== CORRECT MISTAKES ====================
+    async function deleteAttendance(date) {
+      const s = STAFF_LIST.find(x => x.id === ACTIVE_DETAIL_STAFF_ID);
+      if (!s || !s.attMap[date]) return;
+      if (isDateLocked(s, date)) return showToast('🔒 Is din ka hisab band hai');
+      if (!confirm(`${formatDMY(date)} ki haziri delete karein?`)) return;
+      try {
+        await commitOrQueue(staffRef(s.id).update(new FieldPath('attMap', date), FieldValue.delete()), 'Haziri delete');
+      } catch (e) {
+        console.error(e);
+        return showToast('⚠️ Delete failed. Check internet.');
+      }
+      delete s.attMap[date];
+      delete PENDING_ATT[s.id + '|' + date];
+      const idx = STAFF_LIST.findIndex(x => x.id === s.id);
+      STAFF_LIST[idx] = recomputeStaffStats(s);
+      mirrorWrite(STAFF_LIST[idx], { ['attMap.' + date]: FieldValue.delete() });
+      updateBatchBanner();
+      renderStaffCards();
+      openWorkerDetail(s.id);
+      showToast('🗑 Haziri deleted');
+    }
+
+    async function deletePayment(payId) {
+      const s = STAFF_LIST.find(x => x.id === ACTIVE_DETAIL_STAFF_ID);
+      if (!s) return;
+      const entry = s.payments.find(p => String(p.id) === String(payId));
+      if (!entry) return;
+      if (isDateLocked(s, entry.date)) return showToast('🔒 Is din ka hisab band hai');
+      if (!confirm(`₹${entry.amount} (${formatDMY(entry.date)}) payment delete karein?`)) return;
+      try {
+        // arrayRemove needs the exact stored object, which is what we have.
+        await commitOrQueue(staffRef(s.id).update({ payments: FieldValue.arrayRemove(entry) }), 'Payment delete');
+      } catch (e) {
+        console.error(e);
+        return showToast('⚠️ Delete failed. Check internet.');
+      }
+      s.payments = s.payments.filter(p => p !== entry);
+      const idx = STAFF_LIST.findIndex(x => x.id === s.id);
+      STAFF_LIST[idx] = recomputeStaffStats(s);
+      mirrorWrite(STAFF_LIST[idx], { payments: FieldValue.arrayRemove(entry) });
+      renderStaffCards();
+      openWorkerDetail(s.id);
+      switchDetSub('pay');
+      showToast('🗑 Payment deleted');
+    }
+
+    async function deleteWorker() {
+      const s = STAFF_LIST.find(x => x.id === ACTIVE_DETAIL_STAFF_ID);
+      if (!s) return;
+      if (!confirm(`${s.name} ka poora khata hamesha ke liye delete karein? Yeh wapas nahi aayega.\n\n(Sirf kaam chhoda hai to "Left" status use karein.)`)) return;
+      try {
+        await commitOrQueue(staffRef(s.id).delete(), 'Worker delete');
+      } catch (e) {
+        console.error(e);
+        return showToast('⚠️ Delete failed. Check internet.');
+      }
+      if (s.passbookCode) passbookRef(s.passbookCode).delete().catch(err => console.error(err));
+      STAFF_LIST = STAFF_LIST.filter(x => x.id !== s.id);
+      Object.keys(PENDING_ATT).forEach(k => { if (k.startsWith(s.id + '|')) delete PENDING_ATT[k]; });
+      ACTIVE_DETAIL_STAFF_ID = null;
+      closeAllPanels();
+      updateBatchBanner();
+      renderStaffCards();
+      showToast('🗑 Worker deleted');
     }
 
     function switchDetSub(sub) {
@@ -1102,21 +2074,25 @@
     }
 
     function getStaffMagicUrl(s) {
-      const base = window.location.href.split('?')[0];
-      return `${base}?staff=${CURRENT_USER.uid}_${s.pin}`;
+      const base = window.location.href.split('?')[0].split('#')[0];
+      return `${base}?pb=${encodeURIComponent(s.passbookCode)}`;
     }
 
     function copyStaffMagicLink() {
       const s = STAFF_LIST.find(x => x.id === ACTIVE_DETAIL_STAFF_ID);
       if (!s) return;
+      if (!s.passbookCode) return showToast('⏳ Passbook code not ready, reopen app');
       const url = getStaffMagicUrl(s);
-      navigator.clipboard.writeText(url);
-      showToast('🔗 Passbook Link Copied!');
+      navigator.clipboard.writeText(url).then(
+        () => showToast('🔗 Passbook Link Copied!'),
+        () => prompt('Copy this link:', url)
+      );
     }
 
     function sendWhatsAppHisabSlip() {
       const s = STAFF_LIST.find(x => x.id === ACTIVE_DETAIL_STAFF_ID);
       if (!s) return;
+      if (!s.passbookCode) return showToast('⏳ Passbook code not ready, reopen app');
       const link = getStaffMagicUrl(s);
       const balLine = s.balance >= 0 ? `Baaki (Lena Hai): *₹${s.balance}*` : `Advance (Udhaar): *₹${Math.abs(s.balance)}*`;
       const text = `*📒 DIGITAL PASSBOOK: ${s.name}*\nContractor: ${CONTRACTOR_PROFILE.company}\n\n✅ Total Haziri: *${s.presentDays} Days*\n💰 Total Kamai: *₹${s.totalEarned}*\n💸 Total Paid: *₹${s.totalPaid}*\n📌 ${balLine}\n\nApna live hisab aur app download karne ke liye link kholein:\n${link}`;
@@ -1130,16 +2106,30 @@
       const name = document.getElementById('editName').value.trim();
       const rate = Number(document.getElementById('editRate').value);
       const activeStatus = document.getElementById('editStatus').value;
-      if (!name || rate <= 0) return;
+      const phone = document.getElementById('editPhone').value.trim();
+      const upi = document.getElementById('editUpi').value.trim();
+      if (!name || rate <= 0) return showToast('⚠️ Name and Rate required!');
+      if (upi && !UPI_RE.test(upi)) return showToast('⚠️ UPI ID sahi nahi hai (e.g. raju@ybl)');
 
-      STAFF_LIST[idx].name = name;
-      STAFF_LIST[idx].rate = rate;
-      STAFF_LIST[idx].activeStatus = activeStatus;
-      STAFF_LIST[idx] = recomputeStaffStats(STAFF_LIST[idx]);
+      const s = STAFF_LIST[idx];
+      // Re-activating a "Left" worker counts against the free limit.
+      if (!IS_PRO && s.activeStatus === 'INACTIVE' && activeStatus === 'ACTIVE' && activeWorkerCount() >= FREE_WORKER_LIMIT) {
+        return requirePro(`${FREE_WORKER_LIMIT} se zyada workers`);
+      }
+      try {
+        await commitOrQueue(staffRef(s.id).update({ name, rate, activeStatus, phone, upi }), 'Worker update');
+      } catch (e) {
+        console.error(e);
+        return showToast('⚠️ Update failed. Check internet.');
+      }
 
-      await db.collection('contractors').doc(CURRENT_USER.uid).collection('staff').doc(ACTIVE_DETAIL_STAFF_ID).update({
-        name, rate, activeStatus
-      });
+      s.name = name;
+      s.rate = rate;
+      s.activeStatus = activeStatus;
+      s.phone = phone;
+      s.upi = upi;
+      STAFF_LIST[idx] = recomputeStaffStats(s);
+      mirrorWrite(STAFF_LIST[idx], { name, rate, activeStatus });
       renderStaffCards();
       openWorkerDetail(ACTIVE_DETAIL_STAFF_ID);
       showToast('✅ Updated!');
@@ -1149,7 +2139,7 @@
     function initCharts() {
       const months = new Set([getTodayISO().slice(0, 7)]);
       STAFF_LIST.forEach(s => Object.keys(s.attMap).forEach(d => months.add(d.slice(0, 7))));
-      document.getElementById('chartMonthSelect').innerHTML = Array.from(months).sort().reverse().map(m => `<option value="${m}">${m}</option>`).join('');
+      document.getElementById('chartMonthSelect').innerHTML = Array.from(months).sort().reverse().map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
       renderAnalytics();
     }
 
@@ -1159,9 +2149,9 @@
       const chips = [];
       STAFF_LIST.filter(s => s.activeStatus !== 'INACTIVE').forEach(s => {
         const st = s.attMap[dt]?.status;
-        if (st === 'P') { p++; chips.push(`<span class="bg-emerald-100 text-emerald-800 text-[11px] font-bold px-2 py-0.5 rounded">✓ ${s.name}</span>`); }
-        else if (st === 'H') { h++; chips.push(`<span class="bg-amber-100 text-amber-800 text-[11px] font-bold px-2 py-0.5 rounded">½ ${s.name}</span>`); }
-        else if (st === 'A') { a++; chips.push(`<span class="bg-rose-100 text-rose-800 text-[11px] font-bold px-2 py-0.5 rounded">✕ ${s.name}</span>`); }
+        if (st === 'P') { p++; chips.push(`<span class="bg-emerald-100 text-emerald-800 text-[11px] font-bold px-2 py-0.5 rounded">✓ ${esc(s.name)}</span>`); }
+        else if (st === 'H') { h++; chips.push(`<span class="bg-amber-100 text-amber-800 text-[11px] font-bold px-2 py-0.5 rounded">½ ${esc(s.name)}</span>`); }
+        else if (st === 'A') { a++; chips.push(`<span class="bg-rose-100 text-rose-800 text-[11px] font-bold px-2 py-0.5 rounded">✕ ${esc(s.name)}</span>`); }
       });
       document.getElementById('repFullCount').innerText = p;
       document.getElementById('repHalfCount').innerText = h;
@@ -1183,39 +2173,46 @@
       const maxD = Math.max(...rank.map(r => r.days), 1);
       document.getElementById('attRankingBars').innerHTML = rank.map(r => `
         <div>
-          <div class="flex justify-between text-xs font-bold mb-1"><span>${r.name}</span><span>${r.days} Days</span></div>
+          <div class="flex justify-between text-xs font-bold mb-1"><span>${esc(r.name)}</span><span>${r.days} Days</span></div>
           <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden"><div class="bg-sky-600 h-2.5 rounded-full" style="width:${(r.days/maxD)*100}%"></div></div>
         </div>
       `).join('');
     }
 
     // ==================== STAFF PASSBOOK MODE (ZERO MONEY / NO PAYWALL) ====================
-    async function loginStaffWithPin() {
-      const pin = document.getElementById('staffPinLoginInput').value.trim();
-      if (pin.length < 4) return showToast('Enter valid PIN');
-      const idxDoc = await db.collection('pin_index').doc(pin).get();
-      if (!idxDoc.exists) return showToast('❌ Invalid PIN');
-      const { contractorUid } = idxDoc.data();
-      const token = `${contractorUid}_${pin}`;
-      localStorage.setItem('TK_SAVED_STAFF_TOKEN', token);
-      await openMagicStaffPassbook(token);
+    async function loginStaffWithCode() {
+      const code = document.getElementById('staffPinLoginInput').value.trim().toUpperCase();
+      if (!/^[A-Z0-9]{8}$/.test(code)) return showToast('Enter the 8-letter passbook code');
+      const ok = await openPassbookByCode(code, true);
+      if (!ok) showToast('❌ Invalid code');
     }
 
-    async function openMagicStaffPassbook(token) {
-      const parts = token.split('_');
-      if (parts.length !== 2) return;
-      const [contractorUid, pin] = parts;
-
-      const cDoc = await db.collection('contractors').doc(contractorUid).get();
-      PASSBOOK_CONTRACTOR_NAME = cDoc.exists ? cDoc.data().company : 'Contractor Passbook';
-
-      const stSnap = await db.collection('contractors').doc(contractorUid).collection('staff').where('pin', '==', pin).get();
-      if (stSnap.empty) {
-        localStorage.removeItem('TK_SAVED_STAFF_TOKEN');
-        return;
+    // Reads ONE public passbook doc by its secret code. Returns true if shown.
+    async function openPassbookByCode(rawCode, showErrors) {
+      const code = String(rawCode || '').trim().toUpperCase();
+      if (!/^[A-Z0-9]{8}$/.test(code)) {
+        localStorage.removeItem('TK_PB_CODE');
+        if (showErrors) { switchLoginRole('staff'); showAuthError('Passbook link galat hai. Thekedar se naya link maangein.'); }
+        return false;
       }
 
-      const raw = { id: stSnap.docs[0].id, ...stSnap.docs[0].data() };
+      let snap;
+      try {
+        snap = await passbookRef(code).get();
+      } catch (e) {
+        console.error(e);
+        if (showErrors) { switchLoginRole('staff'); showAuthError('Internet check karein aur dobara kholein.'); }
+        return false;
+      }
+      if (!snap.exists) {
+        localStorage.removeItem('TK_PB_CODE');
+        if (showErrors) { switchLoginRole('staff'); showAuthError('Passbook nahi mila. Thekedar se naya link maangein.'); }
+        return false;
+      }
+      localStorage.setItem('TK_PB_CODE', code);
+
+      const raw = { id: code, ...snap.data() };
+      PASSBOOK_CONTRACTOR_NAME = raw.company || 'Contractor Passbook';
       PASSBOOK_STAFF_DATA = recomputeStaffStats(raw);
 
       document.getElementById('authScreen').classList.add('hidden');
@@ -1227,24 +2224,69 @@
 
       document.getElementById('pbCompanyName').innerText = PASSBOOK_CONTRACTOR_NAME;
       document.getElementById('pbWorkerName').innerText = PASSBOOK_STAFF_DATA.name;
-      document.getElementById('pbWorkerRate').innerText = `Daily Wage Rate: ₹${PASSBOOK_STAFF_DATA.rate} / day`;
-
-      const balCard = document.getElementById('pbBalanceCard');
-      if (PASSBOOK_STAFF_DATA.balance >= 0) {
-        balCard.className = 'p-4 rounded-2xl border bg-emerald-50 border-emerald-200 text-emerald-900 text-center';
-        document.getElementById('pbBalanceLabel').innerText = 'Total Baaki (Lena Hai)';
-        document.getElementById('pbBalanceValue').innerText = '₹' + PASSBOOK_STAFF_DATA.balance;
-      } else {
-        balCard.className = 'p-4 rounded-2xl border bg-rose-50 border-rose-200 text-rose-900 text-center';
-        document.getElementById('pbBalanceLabel').innerText = 'Total Advance (Udhaar)';
-        document.getElementById('pbBalanceValue').innerText = '₹' + Math.abs(PASSBOOK_STAFF_DATA.balance);
-      }
 
       const months = new Set([getTodayISO().slice(0, 7)]);
       Object.keys(PASSBOOK_STAFF_DATA.attMap).forEach(d => months.add(d.slice(0, 7)));
       PASSBOOK_STAFF_DATA.payments.forEach(p => months.add(p.date.slice(0, 7)));
 
-      document.getElementById('pbMonthSelect').innerHTML = Array.from(months).sort().reverse().map(m => `<option value="${m}">${m}</option>`).join('') + '<option value="ALL">All Time</option>';
+      document.getElementById('pbMonthSelect').innerHTML = Array.from(months).sort().reverse().map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('') + `<option value="ALL" id="pbAllOpt">All Time</option>`;
+      applyPbLang();
+      return true;
+    }
+
+    // ==================== PASSBOOK LANGUAGES (fixed translations, no AI) ====================
+    const PB_I18N = {
+      hi: { saved: 'पासबुक फ़ोन में सेव है ✓', month: '📅 महीना चुनें:', days: 'हाज़िरी दिन', earned: 'कमाई', paid: 'मिला / एडवांस',
+            payHead: '💰 मिला हुआ पैसा / खुराकी', attHead: '📅 रोज़ की हाज़िरी', rate: 'रोज़ की मज़दूरी: ₹{r} / दिन',
+            due: 'कुल बाकी (लेना है)', adv: 'कुल एडवांस (उधार)', present: 'हाज़िर (P)', half: 'आधा दिन (½)', absent: 'गैरहाज़िर (A)',
+            noPay: 'इस महीने कोई पेमेंट नहीं।', noAtt: 'कोई हाज़िरी नहीं।', allTime: 'पूरा हिसाब' },
+      en: { saved: 'Passbook Saved on Device ✓', month: '📅 Select Month:', days: 'Haziri Days', earned: 'Earned', paid: 'Paid / Adv',
+            payHead: '💰 Payment / Khuraki Received', attHead: '📅 Daily Attendance Record', rate: 'Daily Wage Rate: ₹{r} / day',
+            due: 'Total Baaki (Lena Hai)', adv: 'Total Advance (Udhaar)', present: 'Present (P)', half: 'Half Day (½)', absent: 'Absent (A)',
+            noPay: 'No payments in this month.', noAtt: 'No attendance records.', allTime: 'All Time' },
+      bn: { saved: 'পাসবুক ফোনে সেভ আছে ✓', month: '📅 মাস বেছে নিন:', days: 'হাজিরার দিন', earned: 'আয়', paid: 'পেয়েছেন / অগ্রিম',
+            payHead: '💰 পাওয়া টাকা / খোরাকি', attHead: '📅 দৈনিক হাজিরা', rate: 'দৈনিক মজুরি: ₹{r} / দিন',
+            due: 'মোট বাকি (পাওনা)', adv: 'মোট অগ্রিম (ধার)', present: 'উপস্থিত (P)', half: 'অর্ধেক দিন (½)', absent: 'অনুপস্থিত (A)',
+            noPay: 'এই মাসে কোনো টাকা দেওয়া হয়নি।', noAtt: 'কোনো হাজিরা নেই।', allTime: 'সব সময়' },
+      or: { saved: 'ପାସବୁକ ଫୋନରେ ସେଭ ଅଛି ✓', month: '📅 ମାସ ବାଛନ୍ତୁ:', days: 'ହାଜିରା ଦିନ', earned: 'ରୋଜଗାର', paid: 'ପାଇଛନ୍ତି / ଅଗ୍ରିମ',
+            payHead: '💰 ପାଇଥିବା ଟଙ୍କା / ଖୋରାକି', attHead: '📅 ଦୈନିକ ହାଜିରା', rate: 'ଦୈନିକ ମଜୁରି: ₹{r} / ଦିନ',
+            due: 'ମୋଟ ବାକି (ପାଇବାକୁ)', adv: 'ମୋଟ ଅଗ୍ରିମ (ଉଧାର)', present: 'ଉପସ୍ଥିତ (P)', half: 'ଅଧା ଦିନ (½)', absent: 'ଅନୁପସ୍ଥିତ (A)',
+            noPay: 'ଏହି ମାସରେ କୌଣସି ଟଙ୍କା ଦିଆଯାଇନାହିଁ।', noAtt: 'କୌଣସି ହାଜିରା ନାହିଁ।', allTime: 'ସବୁ ସମୟ' }
+    };
+    let PB_LANG = PB_I18N[localStorage.getItem('TK_PB_LANG')] ? localStorage.getItem('TK_PB_LANG') : 'hi';
+
+    function pbT(key) {
+      return PB_I18N[PB_LANG][key] ?? PB_I18N.en[key];
+    }
+
+    function setPbLang(lang) {
+      if (!PB_I18N[lang]) return;
+      PB_LANG = lang;
+      localStorage.setItem('TK_PB_LANG', lang);
+      applyPbLang();
+    }
+
+    function applyPbLang() {
+      document.querySelectorAll('[data-pb]').forEach(el => { el.innerText = pbT(el.getAttribute('data-pb')); });
+      document.querySelectorAll('[data-pblang]').forEach(el => {
+        const on = el.getAttribute('data-pblang') === PB_LANG;
+        el.className = 'py-1.5 text-[11px] font-extrabold rounded-lg cursor-pointer ' + (on ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600');
+      });
+      const s = PASSBOOK_STAFF_DATA;
+      if (!s) return;
+      const allOpt = document.getElementById('pbAllOpt');
+      if (allOpt) allOpt.innerText = pbT('allTime');
+      document.getElementById('pbWorkerRate').innerText = pbT('rate').replace('{r}', s.rate);
+      const balCard = document.getElementById('pbBalanceCard');
+      if (s.balance >= 0) {
+        balCard.className = 'p-4 rounded-2xl border bg-emerald-50 border-emerald-200 text-emerald-900 text-center';
+        document.getElementById('pbBalanceLabel').innerText = pbT('due');
+        document.getElementById('pbBalanceValue').innerText = '₹' + s.balance;
+      } else {
+        balCard.className = 'p-4 rounded-2xl border bg-rose-50 border-rose-200 text-rose-900 text-center';
+        document.getElementById('pbBalanceLabel').innerText = pbT('adv');
+        document.getElementById('pbBalanceValue').innerText = '₹' + Math.abs(s.balance);
+      }
       renderStaffPassbookDetails();
     }
 
@@ -1262,7 +2304,7 @@
         else if (rec.status === 'H') { days += 0.5; earned += Math.round(r * 0.5); }
       });
 
-      const pays = s.payments.filter(p => ym === 'ALL' || p.date.startsWith(ym));
+      const pays = s.payments.filter(p => ym === 'ALL' || p.date.startsWith(ym)).sort(byNewestPayment);
       const paid = pays.reduce((sum, p) => sum + Number(p.amount), 0);
 
       document.getElementById('pbMonthDays').innerText = days;
@@ -1271,46 +2313,1002 @@
 
       document.getElementById('pbPayHistory').innerHTML = pays.map(p => `
         <div class="flex justify-between text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-          <div><b>${p.note}</b><div class="text-[10px] text-slate-400">${formatDMY(p.date)}</div></div>
-          <span class="font-extrabold text-sky-700">₹${p.amount}</span>
+          <div><b>${esc(p.note)}</b><div class="text-[10px] text-slate-400">${esc(formatDMY(p.date))}</div></div>
+          <span class="font-extrabold text-sky-700">₹${esc(p.amount)}</span>
         </div>
-      `).join('') || '<p class="text-xs text-slate-400">No payments in this month.</p>';
+      `).join('') || `<p class="text-xs text-slate-400">${esc(pbT('noPay'))}</p>`;
 
       document.getElementById('pbAttHistory').innerHTML = dates.map(d => {
         const rec = s.attMap[d];
-        const badge = rec.status === 'P' ? '<span class="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded font-extrabold">Present (P)</span>'
-          : rec.status === 'H' ? '<span class="bg-amber-100 text-amber-700 px-2 py-0.5 rounded font-extrabold">Half Day (½)</span>'
-          : '<span class="bg-rose-100 text-rose-700 px-2 py-0.5 rounded font-extrabold">Absent (A)</span>';
-        return `<div class="flex justify-between items-center text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100"><div><b>${formatDMY(d)}</b>${rec.site ? `<div class="text-[10px] text-indigo-600">📍 ${rec.site}</div>` : ''}</div>${badge}</div>`;
-      }).join('') || '<p class="text-xs text-slate-400">No attendance records.</p>';
+        const badge = rec.status === 'P' ? `<span class="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded font-extrabold">${esc(pbT('present'))}</span>`
+          : rec.status === 'H' ? `<span class="bg-amber-100 text-amber-700 px-2 py-0.5 rounded font-extrabold">${esc(pbT('half'))}</span>`
+          : `<span class="bg-rose-100 text-rose-700 px-2 py-0.5 rounded font-extrabold">${esc(pbT('absent'))}</span>`;
+        return `<div class="flex justify-between items-center text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100"><div><b>${esc(formatDMY(d))}</b>${rec.site ? `<div class="text-[10px] text-indigo-600">📍 ${esc(rec.site)}</div>` : ''}</div>${badge}</div>`;
+      }).join('') || `<p class="text-xs text-slate-400">${esc(pbT('noAtt'))}</p>`;
     }
 
     // ==================== ADMIN PANEL ====================
     async function openAdminModal() {
       document.getElementById('adminModal').classList.remove('hidden');
-      const snap = await db.collection('contractors').get();
+      let snap;
+      try {
+        snap = await db.collection('contractors').get();
+      } catch (e) {
+        document.getElementById('adminUsersContainer').innerText = 'Could not load: ' + e.message;
+        return;
+      }
       document.getElementById('adminUsersContainer').innerHTML = snap.docs.map(doc => {
         const u = doc.data();
-        const left = Math.ceil((u.validUntil - Date.now()) / 86400000);
+        const valid = planExpiry(u);
+        const left = Math.ceil((valid - Date.now()) / 86400000);
+        const id = esc(doc.id);
         return `
           <div class="p-2.5 bg-slate-50 rounded-xl border border-slate-200 flex justify-between items-center gap-2">
             <div>
-              <div class="font-extrabold text-slate-900">${u.company || 'User'}</div>
-              <div class="text-[10px] text-slate-500">${u.email} • ${u.category || ''} • <b class="${left > 0 ? 'text-emerald-600' : 'text-rose-600'}">${left}d left</b></div>
+              <div class="font-extrabold text-slate-900">${esc(u.company || 'User')}</div>
+              <div class="text-[10px] text-slate-500">${esc(u.email)}${u.phone ? ' • 📱 ' + esc(u.phone) : ''} • ${esc(u.category || '')} • <b class="${left > 0 ? 'text-emerald-600' : 'text-rose-600'}">${left}d left</b></div>
             </div>
             <div class="flex gap-1 shrink-0">
-              <button type="button" onclick="extendPlan('${doc.id}', ${u.validUntil}, 30)" class="bg-sky-600 text-white font-bold px-2 py-1 rounded text-[10px] cursor-pointer">+30d</button>
-              <button type="button" onclick="extendPlan('${doc.id}', ${u.validUntil}, 365)" class="bg-emerald-600 text-white font-bold px-2 py-1 rounded text-[10px] cursor-pointer">+1Yr</button>
+              <button type="button" onclick="extendPlan('${id}', ${valid}, 30)" class="bg-sky-600 text-white font-bold px-2 py-1 rounded text-[10px] cursor-pointer">+30d</button>
+              <button type="button" onclick="extendPlan('${id}', ${valid}, 365)" class="bg-emerald-600 text-white font-bold px-2 py-1 rounded text-[10px] cursor-pointer">+1Yr</button>
             </div>
           </div>`;
       }).join('');
     }
 
+    async function adminResetPassword() {
+      const phone = normalizePhone(document.getElementById('adminResetPhone').value);
+      const password = document.getElementById('adminResetPass').value.trim();
+      if (!phone) return showToast('⚠️ Sahi mobile number dalein');
+      if (password.length < 6) return showToast('⚠️ Password 6+ akshar');
+      if (!confirm(`+91 ${phone} ka password badal dein?`)) return;
+      try {
+        await fns.httpsCallable('adminResetPassword')({ phone, password });
+      } catch (e) {
+        return alert('Reset nahi hua: ' + (e.message || e));
+      }
+      document.getElementById('adminResetPass').value = '';
+      const text = `Aapka Thekedar Khata Pro password badal diya gaya hai.\nLogin number: ${phone}\nNaya password: ${password}\nLogin ke baad kisi ko na batayein.`;
+      if (confirm('✅ Password reset ho gaya. User ko WhatsApp par bhejein?')) window.open(waLink(phone, text), '_blank');
+    }
+
     async function extendPlan(uid, currValid, days) {
       const next = Math.max(Date.now(), currValid || 0) + (days * 86400000);
-      await db.collection('contractors').doc(uid).update({ validUntil: next, plan: days === 365 ? 'pro_799' : 'pro_149' });
+      try {
+        await db.collection('contractors').doc(uid).update({ validUntil: next, plan: days === 365 ? 'pro_799' : 'pro_99' });
+      } catch (e) {
+        return alert('Extend failed: ' + e.message);
+      }
       showToast(`Extended +${days} Days!`);
       openAdminModal();
+    }
+
+    // ==================== SHARED HELPERS ====================
+    function inr(n) {
+      return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+    }
+
+    function daysBetween(fromIso, toIso) {
+      return Math.round((Date.parse(toIso + 'T00:00:00Z') - Date.parse(fromIso + 'T00:00:00Z')) / 86400000);
+    }
+
+    function currentMonth() {
+      return getTodayISO().slice(0, 7);
+    }
+
+    // Days, earnings and payments of one worker in a month ('YYYY-MM' or 'ALL').
+    function monthStats(s, ym) {
+      let days = 0, earned = 0, paid = 0;
+      Object.keys(s.attMap).forEach(d => {
+        if (ym !== 'ALL' && !d.startsWith(ym)) return;
+        const rec = s.attMap[d];
+        const r = Number(rec.rate) || Number(s.rate) || 0;
+        if (rec.status === 'P') { days += 1; earned += r; }
+        else if (rec.status === 'H') { days += 0.5; earned += Math.round(r * 0.5); }
+      });
+      s.payments.forEach(p => { if (ym === 'ALL' || String(p.date).startsWith(ym)) paid += Number(p.amount) || 0; });
+      return { days, earned, paid };
+    }
+
+    function waLink(phone, text) {
+      const digits = String(phone || '').replace(/\D/g, '');
+      const num = digits ? (digits.length === 10 ? '91' + digits : digits) : '';
+      return `https://wa.me/${num}?text=${encodeURIComponent(text)}`;
+    }
+
+    // ==================== SMART ALERTS (rules, no AI) ====================
+    let ALERTS_HIDDEN = sessionStorage.getItem('TK_ALERTS_HIDDEN') === '1';
+
+    function computeAlerts() {
+      const out = [];
+      const today = getTodayISO();
+      const active = STAFF_LIST.filter(s => s.activeStatus !== 'INACTIVE');
+      const locked = freeLockedIds();
+
+      if (!IS_MUNSHI && IS_TRIAL && IS_PRO && PLAN_DAYS_LEFT <= 5) {
+        out.push(`🎁 Free trial ${PLAN_DAYS_LEFT} din mein khatam. Uske baad ${FREE_WORKER_LIMIT} workers free rahenge; sab features ke liye Pro ₹99/mahina.`);
+      }
+      if (!IS_PRO && locked.size) {
+        out.push(`🔒 Free plan mein ${FREE_WORKER_LIMIT} workers. ${locked.size} workers ki haziri band hai — Pro lein.`);
+      }
+      const unmarked = active.filter(s => !locked.has(s.id) && !s.attMap[today]).length;
+      if (active.length && unmarked) out.push(`📋 Aaj ki haziri baaki: ${unmarked} workers`);
+
+      active.forEach(s => {
+        const rate = Number(s.rate) || 0;
+        const worked = Object.keys(s.attMap).filter(d => ['P', 'H'].includes(s.attMap[d].status) && d <= today).sort();
+        const last = worked[worked.length - 1];
+        if (last) {
+          const gap = daysBetween(last, today);
+          if (gap >= 3 && gap <= 30) out.push(`🚫 ${s.name} ${gap} din se kaam par nahi aaya`);
+        }
+        if (rate && s.balance < 0 && -s.balance >= rate * 5) {
+          out.push(`💸 ${s.name} ka advance ${inr(-s.balance)} (≈ ${Math.round(-s.balance / rate)} din ki kamai)`);
+        }
+        if (rate && s.balance >= rate * 15) out.push(`💰 ${s.name} ka ${inr(s.balance)} baaki — payment de dein`);
+        const first = Object.keys(s.attMap).sort()[0];
+        const since = s.lockedUntil || first;
+        if (!IS_MUNSHI && since && daysBetween(since, today) > 30 && s.balance !== 0) {
+          out.push(`🔒 ${s.name} ka hisab 30+ din se band nahi hua`);
+        }
+      });
+      return out;
+    }
+
+    function renderAlerts() {
+      const list = computeAlerts();
+      const box = document.getElementById('alertsBox');
+      box.classList.toggle('hidden', !list.length);
+      const shown = ALERTS_HIDDEN ? list.slice(0, 1) : list.slice(0, 8);
+      document.getElementById('alertsList').innerHTML = shown.map(a => `<div class="text-[11px] text-amber-950">${esc(a)}</div>`).join('')
+        + (list.length > shown.length ? `<div class="text-[10px] text-amber-700">+ ${list.length - shown.length} aur</div>` : '');
+      document.getElementById('alertsToggleBtn').innerText = ALERTS_HIDDEN ? 'Sab dikhayein' : 'Chhupayein';
+    }
+
+    function toggleAlerts() {
+      ALERTS_HIDDEN = !ALERTS_HIDDEN;
+      sessionStorage.setItem('TK_ALERTS_HIDDEN', ALERTS_HIDDEN ? '1' : '0');
+      renderAlerts();
+    }
+
+    // ==================== SITES ====================
+    function siteNames() {
+      return Array.isArray(CONTRACTOR_PROFILE?.sites) ? CONTRACTOR_PROFILE.sites : [];
+    }
+
+    function renderSiteOptions() {
+      document.getElementById('siteList').innerHTML = siteNames().map(n => `<option value="${esc(n)}"></option>`).join('');
+      const box = document.getElementById('sitesList');
+      if (box) {
+        box.innerHTML = siteNames().map((n, i) => `<span class="bg-indigo-50 border border-indigo-200 text-indigo-800 text-[11px] font-bold px-2 py-1 rounded-lg">📍 ${esc(n)} <button type="button" onclick="removeSite(${i})" class="ml-1 text-rose-600 cursor-pointer" aria-label="Remove">✕</button></span>`).join('')
+          || '<span class="text-[11px] text-slate-400">Abhi koi site nahi. Haziri mein site likhne par yahan apne aap jud jayegi.</span>';
+      }
+    }
+
+    // Adds a new site name to the profile (best-effort, never blocks the save that called it).
+    function rememberSite(name) {
+      const n = String(name || '').trim().slice(0, 60);
+      if (!n || !CONTRACTOR_PROFILE || siteNames().some(x => x.toLowerCase() === n.toLowerCase())) return;
+      CONTRACTOR_PROFILE.sites = [...siteNames(), n];
+      renderSiteOptions();
+      commitOrQueue(db.collection('contractors').doc(OWNER_UID).update({ sites: FieldValue.arrayUnion(n) }), 'Site')
+        .catch(e => console.error('Site save failed', e));
+    }
+
+    function addSite() {
+      const el = document.getElementById('newSiteName');
+      if (!el.value.trim()) return showToast('⚠️ Site ka naam likhein');
+      rememberSite(el.value);
+      el.value = '';
+      showToast('📍 Site added');
+    }
+
+    async function removeSite(i) {
+      const n = siteNames()[i];
+      if (n === undefined || !confirm(`"${n}" site list se hatayein? (Purani haziri/kharcha mein naam rahega)`)) return;
+      try {
+        await commitOrQueue(db.collection('contractors').doc(OWNER_UID).update({ sites: FieldValue.arrayRemove(n) }), 'Site');
+      } catch (e) {
+        console.error(e);
+        return showToast('⚠️ Site hatana nahi hua');
+      }
+      CONTRACTOR_PROFILE.sites = siteNames().filter(x => x !== n);
+      renderSiteOptions();
+    }
+
+    // ==================== KHARCHA / MATERIAL KHATA (PRO) ====================
+    async function loadExpenses() {
+      try {
+        const snap = await db.collection('contractors').doc(OWNER_UID).collection('expenses').get();
+        EXPENSES = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      } catch (e) {
+        console.warn('Expenses not loaded', e.code || e);
+        EXPENSES = [];
+      }
+    }
+
+    function initExpenses() {
+      const dateEl = document.getElementById('expDate');
+      if (!dateEl.value) dateEl.value = getTodayISO();
+      const siteEl = document.getElementById('expSite');
+      if (!siteEl.value) siteEl.value = document.getElementById('attSite').value.trim();
+      const months = new Set([currentMonth()]);
+      EXPENSES.forEach(x => months.add(String(x.date).slice(0, 7)));
+      const mSel = document.getElementById('expMonthSelect');
+      const keepM = mSel.value;
+      mSel.innerHTML = Array.from(months).sort().reverse().map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('') + '<option value="ALL">All</option>';
+      if (keepM) mSel.value = keepM;
+      const sites = new Set(siteNames());
+      EXPENSES.forEach(x => { if (x.site) sites.add(x.site); });
+      const sSel = document.getElementById('expSiteFilter');
+      const keepS = sSel.value;
+      sSel.innerHTML = '<option value="">Sab sites</option>' + Array.from(sites).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+      if (keepS && sites.has(keepS)) sSel.value = keepS;
+      renderExpenses();
+    }
+
+    // Saves one expense. Returns 'saved' or 'queued'; throws on failure.
+    async function addExpense({ date, amount, category, note, site }) {
+      const ref = db.collection('contractors').doc(OWNER_UID).collection('expenses').doc();
+      const data = { date, amount, category, note: note || '', site: site || '', by: CURRENT_USER.email || '', createdAt: Date.now() };
+      const result = await commitOrQueue(ref.set(data), 'Kharcha');
+      EXPENSES.push({ id: ref.id, ...data });
+      rememberSite(site);
+      return result;
+    }
+
+    async function saveExpense() {
+      if (!requirePro('Kharcha khata')) return;
+      const date = document.getElementById('expDate').value;
+      const amount = Number(document.getElementById('expAmount').value);
+      if (!date) return showToast('⚠️ Date chunein');
+      if (!amount || amount <= 0) return showToast('⚠️ Amount dalein');
+      const btn = document.getElementById('btnSaveExp');
+      btn.disabled = true;
+      let result;
+      try {
+        result = await addExpense({
+          date, amount,
+          category: document.getElementById('expCategory').value,
+          note: document.getElementById('expNote').value.trim(),
+          site: document.getElementById('expSite').value.trim()
+        });
+      } catch (e) {
+        console.error(e);
+        return showToast('⚠️ Kharcha save nahi hua. Internet check karein.');
+      } finally {
+        btn.disabled = false;
+      }
+      document.getElementById('expAmount').value = '';
+      document.getElementById('expNote').value = '';
+      initExpenses();
+      savedToast(result, '✅ Kharcha Saved!');
+    }
+
+    function renderExpenses() {
+      const ym = document.getElementById('expMonthSelect').value || currentMonth();
+      const site = document.getElementById('expSiteFilter').value;
+      const rows = EXPENSES
+        .filter(x => (ym === 'ALL' || String(x.date).startsWith(ym)) && (!site || x.site === site))
+        .sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.createdAt || 0) - (a.createdAt || 0));
+      const total = rows.reduce((sum, x) => sum + (Number(x.amount) || 0), 0);
+      const byCat = {};
+      rows.forEach(x => { byCat[x.category] = (byCat[x.category] || 0) + (Number(x.amount) || 0); });
+      document.getElementById('expTotalBox').innerHTML = `Kul kharcha: ${inr(total)}`
+        + (Object.keys(byCat).length ? `<div class="text-[10px] font-bold text-slate-500 mt-0.5">${Object.entries(byCat).map(([c, v]) => `${esc(c)}: ${inr(v)}`).join(' • ')}</div>` : '');
+      document.getElementById('expList').innerHTML = rows.map(x => `
+        <div class="flex justify-between items-center gap-2 text-xs bg-slate-50 p-2 rounded-lg">
+          <div class="flex-1"><b>${esc(x.category)}</b>${x.note ? ' • ' + esc(x.note) : ''}
+            <div class="text-[10px] text-slate-500">${esc(formatDMY(x.date))}${x.site ? ' • 📍 ' + esc(x.site) : ''}</div></div>
+          <b class="text-rose-700">${inr(x.amount)}</b>
+          ${IS_MUNSHI ? '' : `<button type="button" onclick="deleteExpense('${esc(x.id)}')" class="text-rose-600 font-bold px-1.5 cursor-pointer" aria-label="Delete">🗑</button>`}
+        </div>`).join('') || '<p class="text-xs text-slate-400 text-center py-2">Is mahine koi kharcha nahi.</p>';
+    }
+
+    async function deleteExpense(id) {
+      const x = EXPENSES.find(e => e.id === id);
+      if (!x || !confirm(`${inr(x.amount)} (${x.category}) kharcha delete karein?`)) return;
+      try {
+        await commitOrQueue(db.collection('contractors').doc(OWNER_UID).collection('expenses').doc(id).delete(), 'Kharcha delete');
+      } catch (e) {
+        console.error(e);
+        return showToast('⚠️ Delete failed');
+      }
+      EXPENSES = EXPENSES.filter(e => e.id !== id);
+      initExpenses();
+      showToast('🗑 Kharcha deleted');
+    }
+
+    // ==================== HISAB BAND (SETTLEMENT) ====================
+    async function settleWorker() {
+      if (IS_MUNSHI) return;
+      const idx = STAFF_LIST.findIndex(x => x.id === ACTIVE_DETAIL_STAFF_ID);
+      if (idx === -1) return;
+      const s = STAFF_LIST[idx];
+      if (hasPending(s.id)) return showToast('⚠️ Pehle "Save Haziri" dabayein');
+      const today = getTodayISO();
+      const bal = s.balance;
+      const msg = bal > 0
+        ? `${s.name} ka ${inr(bal)} baaki hai.\n\nOK dabane par ${inr(bal)} ka "Hisab band" payment judega aur ${formatDMY(today)} tak ka hisab lock ho jayega.`
+        : bal < 0
+          ? `${s.name} par ${inr(-bal)} advance hai — yeh agle hisab mein chalega.\n\nOK dabane par ${formatDMY(today)} tak ka hisab lock ho jayega.`
+          : `Hisab barabar hai (₹0). ${formatDMY(today)} tak ka hisab lock karein?`;
+      if (!confirm(msg)) return;
+
+      const update = { lockedUntil: today };
+      let entry = null;
+      if (bal > 0) {
+        entry = { id: 'PAY_' + Date.now(), date: today, amount: bal, note: 'Hisab band (settlement)' };
+        update.payments = FieldValue.arrayUnion(entry);
+      }
+      let result;
+      try {
+        result = await commitOrQueue(staffRef(s.id).update(update), 'Hisab band');
+      } catch (e) {
+        console.error(e);
+        return showToast('⚠️ Hisab band nahi hua. Internet check karein.');
+      }
+      s.lockedUntil = today;
+      if (entry) {
+        s.payments.unshift(entry);
+        mirrorWrite(s, { payments: FieldValue.arrayUnion(entry) });
+      }
+      STAFF_LIST[idx] = recomputeStaffStats(s);
+      renderStaffCards();
+      openWorkerDetail(s.id);
+      savedToast(result, '🔒 Hisab band ho gaya!');
+    }
+
+    async function unsettleWorker() {
+      if (IS_MUNSHI) return;
+      const s = STAFF_LIST.find(x => x.id === ACTIVE_DETAIL_STAFF_ID);
+      if (!s || !s.lockedUntil) return;
+      if (!confirm(`${s.name} ka hisab dobara kholein? (Galti sudharne ke liye. "Hisab band" wala payment apne aap nahi hatega.)`)) return;
+      try {
+        await commitOrQueue(staffRef(s.id).update({ lockedUntil: FieldValue.delete() }), 'Hisab kholna');
+      } catch (e) {
+        console.error(e);
+        return showToast('⚠️ Nahi hua. Internet check karein.');
+      }
+      delete s.lockedUntil;
+      renderStaffCards();
+      openWorkerDetail(s.id);
+      showToast('🔓 Hisab khul gaya');
+    }
+
+    // ==================== JALDI JAWAB (ready-made questions, no AI) ====================
+    function askQuick(kind) {
+      if ((kind === 'sites' || kind === 'total') && !requirePro(kind === 'sites' ? 'Site-wise kharcha' : 'Kul kharcha report')) return;
+      const ym = currentMonth();
+      const box = document.getElementById('quickAnswer');
+      const all = STAFF_LIST;
+      const stats = all.map(s => ({ s, ...monthStats(s, ym) }));
+      const line = (a, b) => `<div class="flex justify-between gap-2"><span>${esc(a)}</span><b>${esc(b)}</b></div>`;
+      let html = '';
+
+      if (kind === 'paid') {
+        const total = stats.reduce((t, x) => t + x.paid, 0);
+        html = `<div class="font-extrabold">Is mahine (${esc(ym)}) kul payment: ${inr(total)}</div>`
+          + stats.filter(x => x.paid).sort((a, b) => b.paid - a.paid).slice(0, 10).map(x => line(x.s.name, inr(x.paid))).join('');
+      } else if (kind === 'earned') {
+        const total = stats.reduce((t, x) => t + x.earned, 0);
+        html = `<div class="font-extrabold">Is mahine labour (haziri ke hisab se): ${inr(total)}</div>`
+          + stats.filter(x => x.earned).sort((a, b) => b.earned - a.earned).slice(0, 10).map(x => line(`${x.s.name} (${x.days} din)`, inr(x.earned))).join('');
+      } else if (kind === 'advance') {
+        const list = all.filter(s => s.balance < 0).sort((a, b) => a.balance - b.balance);
+        html = list.length ? `<div class="font-extrabold">Sabse zyada advance:</div>` + list.slice(0, 5).map(s => line(s.name, inr(-s.balance))).join('')
+          : '<div>Kisi par advance nahi hai. 👍</div>';
+      } else if (kind === 'due') {
+        const list = all.filter(s => s.balance > 0).sort((a, b) => b.balance - a.balance);
+        html = list.length ? `<div class="font-extrabold">Sabse zyada baaki (aapko dena hai):</div>` + list.slice(0, 5).map(s => line(s.name, inr(s.balance))).join('')
+          : '<div>Kisi ka baaki nahi hai. 👍</div>';
+      } else if (kind === 'days') {
+        html = `<div class="font-extrabold">Is mahine haziri:</div>` + stats.filter(x => x.s.activeStatus !== 'INACTIVE' || x.days)
+          .sort((a, b) => b.days - a.days).map(x => line(x.s.name, `${x.days} din`)).join('');
+      } else if (kind === 'today') {
+        const today = getTodayISO();
+        const absent = all.filter(s => s.activeStatus !== 'INACTIVE' && !['P', 'H'].includes(s.attMap[today]?.status));
+        html = absent.length ? `<div class="font-extrabold">Aaj (${esc(formatDMY(today))}) nahi aaye / haziri nahi lagi:</div>`
+          + absent.map(s => `<div>• ${esc(s.name)} ${s.attMap[today]?.status === 'A' ? '(A)' : '(haziri baaki)'}</div>`).join('')
+          : '<div>Aaj sab aaye hain. 👍</div>';
+      } else if (kind === 'sites' || kind === 'total') {
+        const r = siteReport(ym);
+        if (kind === 'total') {
+          html = `<div class="font-extrabold">Is mahine kul kharcha: ${inr(r.labour + r.expense)}</div>`
+            + line('Labour (haziri)', inr(r.labour)) + line('Material / baaki kharcha', inr(r.expense));
+        } else {
+          html = `<div class="font-extrabold">Site-wise kharcha (${esc(ym)}):</div>`
+            + (r.rows.map(x => line(x.site, `${inr(x.labour + x.expense)} (labour ${inr(x.labour)} + kharcha ${inr(x.expense)})`)).join('') || '<div>Abhi koi data nahi.</div>');
+        }
+      }
+      box.innerHTML = html || '<div>Abhi koi data nahi.</div>';
+      box.classList.remove('hidden');
+    }
+
+    // Labour cost (from haziri) and expenses per site for one month.
+    function siteReport(ym) {
+      const map = {};
+      const row = n => (map[n] = map[n] || { site: n, labour: 0, expense: 0, days: 0 });
+      STAFF_LIST.forEach(s => {
+        Object.keys(s.attMap).forEach(d => {
+          if (ym !== 'ALL' && !d.startsWith(ym)) return;
+          const rec = s.attMap[d];
+          const r = Number(rec.rate) || Number(s.rate) || 0;
+          const x = row(rec.site || '(bina site)');
+          if (rec.status === 'P') { x.labour += r; x.days += 1; }
+          else if (rec.status === 'H') { x.labour += Math.round(r * 0.5); x.days += 0.5; }
+        });
+      });
+      EXPENSES.forEach(e => {
+        if (ym !== 'ALL' && !String(e.date).startsWith(ym)) return;
+        row(e.site || '(bina site)').expense += Number(e.amount) || 0;
+      });
+      const rows = Object.values(map).filter(x => x.labour || x.expense).sort((a, b) => (b.labour + b.expense) - (a.labour + a.expense));
+      return { rows, labour: rows.reduce((t, x) => t + x.labour, 0), expense: rows.reduce((t, x) => t + x.expense, 0) };
+    }
+
+    // ==================== TOOLS TAB ====================
+    function initTools() {
+      initEstimate();
+      initBulkMsg();
+      renderSiteOptions();
+      if (!IS_MUNSHI) loadMunshis();
+    }
+
+    // ---------- Estimate calculator ----------
+    // Rough output per mistri per day; the contractor can change it.
+    const EST_WORKS = [
+      { k: 'floorTile', n: 'Floor tiles', prod: 80 },
+      { k: 'wallTile', n: 'Wall tiles (deewar)', prod: 50 },
+      { k: 'marble', n: 'Marble / Granite flooring', prod: 40 },
+      { k: 'plaster', n: 'Plaster (deewar)', prod: 100 },
+      { k: 'putty', n: 'Putty (2 coat)', prod: 250 },
+      { k: 'paint', n: 'Painting (2 coat)', prod: 300 },
+      { k: 'pop', n: 'POP / False ceiling', prod: 50 },
+      { k: 'custom', n: 'Apna kaam (custom)', prod: 100 }
+    ];
+    const EST_FIELDS = ['estWork', 'estArea', 'estProd', 'estMistri', 'estHelper', 'estMRate', 'estHRate', 'estMargin'];
+
+    function initEstimate() {
+      const sel = document.getElementById('estWork');
+      if (sel.options.length) return calcEstimate();
+      sel.innerHTML = EST_WORKS.map(w => `<option value="${w.k}">${esc(w.n)}</option>`).join('');
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem('TK_EST') || '{}'); } catch (e) { saved = {}; }
+      EST_FIELDS.forEach(id => { if (saved[id] !== undefined && saved[id] !== '') document.getElementById(id).value = saved[id]; });
+      if (!document.getElementById('estProd').value) onEstWorkChange();
+      if (!document.getElementById('estMRate').value) document.getElementById('estMRate').value = 700;
+      if (!document.getElementById('estHRate').value) document.getElementById('estHRate').value = 450;
+      calcEstimate();
+    }
+
+    function onEstWorkChange() {
+      const w = EST_WORKS.find(x => x.k === document.getElementById('estWork').value) || EST_WORKS[0];
+      document.getElementById('estProd').value = w.prod;
+      calcEstimate();
+    }
+
+    function estimateValues() {
+      const v = id => Number(document.getElementById(id).value) || 0;
+      const area = v('estArea'), prod = v('estProd'), mistri = v('estMistri'), helper = v('estHelper');
+      const mRate = v('estMRate'), hRate = v('estHRate'), margin = v('estMargin');
+      if (!area || !prod || !mistri) return null;
+      const days = Math.ceil(area / (prod * mistri));
+      const labour = days * (mistri * mRate + helper * hRate);
+      const quote = Math.round(labour * (1 + margin / 100));
+      const work = EST_WORKS.find(x => x.k === document.getElementById('estWork').value)?.n || '';
+      return { area, days, labour, quote, perSqft: quote / area, mistri, helper, work, margin };
+    }
+
+    function calcEstimate() {
+      const saved = {};
+      EST_FIELDS.forEach(id => { saved[id] = document.getElementById(id).value; });
+      localStorage.setItem('TK_EST', JSON.stringify(saved));
+      const r = estimateValues();
+      document.getElementById('estResult').innerHTML = r ? `
+        <div class="flex justify-between"><span>Kitne din lagenge:</span><b>${r.days} din</b></div>
+        <div class="flex justify-between"><span>Labour kharcha:</span><b>${inr(r.labour)}</b></div>
+        <div class="flex justify-between border-t border-emerald-200 pt-1 font-extrabold"><span>Client ko quote (+${r.margin}%):</span><span class="text-emerald-800">${inr(r.quote)}</span></div>
+        <div class="flex justify-between text-[11px]"><span>Per sq ft:</span><b>₹${r.perSqft.toFixed(1)}</b></div>`
+        : '<span class="text-slate-500">Kaam ka area (sq ft) aur mistri ki sankhya dalein.</span>';
+    }
+
+    function shareEstimate() {
+      const r = estimateValues();
+      if (!r) return showToast('⚠️ Pehle area dalein');
+      const text = `*Labour Estimate — ${CONTRACTOR_PROFILE?.company || ''}*\nKaam: ${r.work}\nArea: ${r.area} sq ft\nTeam: ${r.mistri} mistri + ${r.helper} helper\nSamay: lagbhag ${r.days} din\n*Labour rate: ${inr(r.quote)}* (₹${r.perSqft.toFixed(1)}/sq ft)\n\n(Material alag se)`;
+      window.open(waLink('', text), '_blank');
+    }
+
+    // ---------- WhatsApp message templates ----------
+    const MSG_TEMPLATES = [
+      { k: 'slip', n: '📒 Hisab slip + passbook link' },
+      { k: 'payDate', n: '💰 Payment kab milega', extra: 'Kab? (e.g. Ravivar ko)', bulk: true },
+      { k: 'kaamBand', n: '⛔ Kal kaam band', extra: 'Wajah (optional)', bulk: true },
+      { k: 'siteChange', n: '📍 Kal se nayi site', extra: 'Nayi site ka naam', bulk: true },
+      { k: 'time', n: '⏰ Kal time par aana', extra: 'Samay (e.g. subah 9 baje)', bulk: true },
+      { k: 'advance', n: '💸 Advance ki jaankari' },
+      { k: 'paidThanks', n: '🙏 Payment de diya (pakki)' }
+    ];
+
+    function buildMsg(k, s, extra) {
+      const co = CONTRACTOR_PROFILE?.company || '';
+      const hi = `Namaste ${s ? s.name : ''} ji,`;
+      const ex = String(extra || '').trim();
+      switch (k) {
+        case 'slip': return null; // handled by sendWhatsAppHisabSlip
+        case 'payDate': return `${hi}\naapka payment ${ex || 'jaldi'} de diya jayega.${s && s.balance > 0 ? `\nAbhi baaki: *${inr(s.balance)}*` : ''}\n— ${co}`;
+        case 'kaamBand': return `${hi}\nkal kaam band rahega${ex ? ` (${ex})` : ''}. Parso time par site par aayein.\n— ${co}`;
+        case 'siteChange': return `${hi}\nkal se kaam *${ex || 'nayi site'}* par hoga. Time par pahunchein.\n— ${co}`;
+        case 'time': return `${hi}\nkal ${ex || 'subah 9 baje'} site par time se pahunch jaayein.\n— ${co}`;
+        case 'advance': return s && s.balance < 0
+          ? `${hi}\naapka advance *${inr(-s.balance)}* ho gaya hai. Yeh aage ki kamai mein se kategaa.\n— ${co}`
+          : `${hi}\naap par koi advance nahi hai.${s && s.balance > 0 ? ` Aapka *${inr(s.balance)}* baaki hai.` : ''}\n— ${co}`;
+        case 'paidThanks': {
+          const last = s ? [...s.payments].sort(byNewestPayment)[0] : null;
+          return `${hi}\n${last ? `${formatDMY(last.date)} ko *${inr(last.amount)}* de diya gaya hai.` : 'aapka payment de diya gaya hai.'}${s ? `\nAb ${s.balance >= 0 ? 'baaki' : 'advance'}: *${inr(Math.abs(s.balance))}*` : ''}\nDhanyavaad 🙏\n— ${co}`;
+        }
+      }
+      return '';
+    }
+
+    function openMsgTemplates() {
+      const box = document.getElementById('msgBox');
+      if (!box.classList.contains('hidden')) return box.classList.add('hidden');
+      const sel = document.getElementById('msgTemplateSel');
+      sel.innerHTML = MSG_TEMPLATES.filter(t => t.k !== 'slip').map(t => `<option value="${t.k}">${esc(t.n)}</option>`).join('');
+      box.classList.remove('hidden');
+      fillMsgTemplate();
+    }
+
+    function fillMsgTemplate() {
+      const s = STAFF_LIST.find(x => x.id === ACTIVE_DETAIL_STAFF_ID);
+      const t = MSG_TEMPLATES.find(x => x.k === document.getElementById('msgTemplateSel').value);
+      if (!s || !t) return;
+      const extraEl = document.getElementById('msgExtra');
+      extraEl.classList.toggle('hidden', !t.extra);
+      extraEl.placeholder = t.extra || '';
+      document.getElementById('msgText').value = buildMsg(t.k, s, extraEl.value);
+    }
+
+    function sendMsgTemplate() {
+      const s = STAFF_LIST.find(x => x.id === ACTIVE_DETAIL_STAFF_ID);
+      const text = document.getElementById('msgText').value.trim();
+      if (!s || !text) return;
+      window.open(waLink(s.phone, text), '_blank');
+    }
+
+    function initBulkMsg() {
+      const sel = document.getElementById('bulkMsgSel');
+      if (!sel.options.length) sel.innerHTML = MSG_TEMPLATES.filter(t => t.bulk).map(t => `<option value="${t.k}">${esc(t.n)}</option>`).join('');
+      renderBulkMsg();
+    }
+
+    // WhatsApp links can't send to many people at once, so each worker gets a button.
+    function renderBulkMsg() {
+      const t = MSG_TEMPLATES.find(x => x.k === document.getElementById('bulkMsgSel').value);
+      if (!t) return;
+      const extraEl = document.getElementById('bulkMsgExtra');
+      extraEl.classList.toggle('hidden', !t.extra);
+      extraEl.placeholder = t.extra || '';
+      document.getElementById('bulkMsgPreview').innerText = buildMsg(t.k, { name: '[Naam]', balance: 0, payments: [] }, extraEl.value);
+      const active = STAFF_LIST.filter(s => s.activeStatus !== 'INACTIVE');
+      BULK_LINKS = active.map(s => s.phone ? waLink(s.phone, buildMsg(t.k, s, extraEl.value)) : null);
+      document.getElementById('bulkMsgList').innerHTML = active.map((s, i) => `
+        <div class="flex justify-between items-center text-xs bg-slate-50 p-2 rounded-lg">
+          <span class="font-bold">${esc(s.name)}</span>
+          ${s.phone ? `<button type="button" onclick="openBulkLink(${i}, this)" class="bg-emerald-600 text-white font-extrabold px-2.5 py-1 rounded-lg text-[11px] cursor-pointer">Bhejein ↗</button>`
+                    : '<span class="text-[10px] text-slate-400">Mobile number nahi</span>'}
+        </div>`).join('') || '<p class="text-xs text-slate-400">Koi active worker nahi.</p>';
+    }
+    let BULK_LINKS = [];
+
+    function openBulkLink(i, btn) {
+      if (!BULK_LINKS[i]) return;
+      window.open(BULK_LINKS[i], '_blank');
+      btn.innerText = '✓ Bheja';
+      btn.className = 'bg-slate-200 text-slate-600 font-extrabold px-2.5 py-1 rounded-lg text-[11px] cursor-pointer';
+    }
+
+    // ---------- Munshi management (owner, Pro) ----------
+    async function loadMunshis() {
+      const box = document.getElementById('munshiList');
+      try {
+        const snap = await db.collection('munshiIndex').where('ownerUid', '==', CURRENT_USER.uid).get();
+        box.innerHTML = snap.docs.map(d => `
+          <div class="flex justify-between items-center text-xs bg-slate-50 p-2 rounded-lg">
+            <span class="font-bold">👤 ${esc(displayId(d.id, d.data().phone))}</span>
+            <button type="button" onclick="removeMunshi('${esc(d.id)}')" class="text-rose-600 font-bold text-[11px] cursor-pointer">Hatayein</button>
+          </div>`).join('') || '<p class="text-[11px] text-slate-400">Abhi koi munshi nahi.</p>';
+      } catch (e) {
+        console.warn('Munshi list failed', e);
+        box.innerHTML = '<p class="text-[11px] text-slate-400">List load nahi hui (internet?).</p>';
+      }
+    }
+
+    async function addMunshi() {
+      if (!requirePro('Munshi login')) return;
+      const el = document.getElementById('newMunshiEmail');
+      const raw = el.value.trim();
+      // Mobile number (normal case) or the munshi's Gmail.
+      const digits = normalizePhone(raw);
+      const email = digits ? '' : raw.toLowerCase();
+      if (!digits && !EMAIL_RE.test(email)) return showToast('⚠️ Munshi ka sahi 10 ankon ka mobile number dalein');
+      if (digits && digits === CONTRACTOR_PROFILE?.phone) return showToast('⚠️ Apna number munshi nahi ban sakta');
+      if (email && email === String(CURRENT_USER.email).toLowerCase()) return showToast('⚠️ Apna Gmail munshi nahi ban sakta');
+      try {
+        if (digits) {
+          // The server finds the munshi's account by number (numbers never reveal a Gmail in the app).
+          await fns.httpsCallable('addMunshiByPhone')({ phone: digits });
+          showToast('✅ Munshi add ho gaya');
+        } else {
+          const res = await commitOrQueue(db.collection('munshiIndex').doc(email).set({
+            ownerUid: CURRENT_USER.uid, company: CONTRACTOR_PROFILE?.company || '', addedAt: Date.now()
+          }), 'Munshi');
+          savedToast(res, '✅ Munshi add ho gaya');
+        }
+      } catch (e) {
+        console.error(e);
+        if (e.code === 'functions/not-found' || e.code === 'functions/already-exists' || e.code === 'functions/failed-precondition') return alert(e.message);
+        return showToast(e.code === 'permission-denied' ? '⚠️ Yeh Gmail pehle se kisi ka munshi hai' : '⚠️ Add nahi hua. Internet check karein.');
+      }
+      el.value = '';
+      loadMunshis();
+      const appUrl = window.location.href.split('?')[0].split('#')[0];
+      const text = `Namaste,\n${CONTRACTOR_PROFILE?.company || ''} ke Thekedar Khata Pro mein aapko munshi banaya gaya hai.\n\n1. Yeh link kholein: ${appUrl}\n2. Apne ${digits ? 'number (' + digits + ')' : 'Gmail (' + email + ')'} aur password se login karein.\n3. Gmail verify nahi kiya hai to Gmail mein aaya verification link kholein.`;
+      if (confirm('Munshi ko WhatsApp par login ka tareeka bhejein?')) window.open(waLink(digits || '', text), '_blank');
+    }
+
+    async function removeMunshi(email) {
+      if (!confirm(`${displayId(email)} ka munshi access hatayein?`)) return;
+      try {
+        await commitOrQueue(db.collection('munshiIndex').doc(email).delete(), 'Munshi hatana');
+      } catch (e) {
+        console.error(e);
+        return showToast('⚠️ Nahi hua. Internet check karein.');
+      }
+      loadMunshis();
+      showToast('Munshi hata diya');
+    }
+
+    // ==================== PDF REPORTS (browser Print → Save as PDF, free) ====================
+    function printHtml(html) {
+      const area = document.getElementById('printArea');
+      area.innerHTML = html;
+      setTimeout(() => window.print(), 100);
+    }
+    window.addEventListener('afterprint', () => { document.getElementById('printArea').innerHTML = ''; });
+
+    function reportHeader(title, sub) {
+      return `<h1>${esc(CONTRACTOR_PROFILE?.company || 'Thekedar Khata')}</h1>
+        <div style="font-size:12px;margin:2px 0 8px">${esc(title)}${sub ? ' — ' + esc(sub) : ''} • Banaya: ${esc(formatDMY(getTodayISO()))}</div>`;
+    }
+
+    function printWorkerReport() {
+      if (!requirePro('PDF report')) return;
+      const s = STAFF_LIST.find(x => x.id === ACTIVE_DETAIL_STAFF_ID);
+      if (!s) return;
+      const ym = document.getElementById('detMonthSelect').value;
+      const st = monthStats(s, ym);
+      const dates = Object.keys(s.attMap).sort().filter(d => ym === 'ALL' || d.startsWith(ym));
+      const pays = s.payments.filter(p => ym === 'ALL' || String(p.date).startsWith(ym)).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      const label = { P: 'Present', H: 'Half day', A: 'Absent' };
+      printHtml(reportHeader(`Worker Hisab: ${s.name}`, ym === 'ALL' ? 'Poora hisab' : ym) + `
+        <div style="font-size:12px">Daily rate: ${inr(s.rate)} • Haziri: ${st.days} din • Kamai: ${inr(st.earned)} • Payment: ${inr(st.paid)}</div>
+        <div style="font-size:13px;font-weight:800;margin-top:4px">Kul ${s.balance >= 0 ? 'baaki (dena hai)' : 'advance'}: ${inr(Math.abs(s.balance))}</div>
+        <h2>Haziri</h2>
+        <table><tr><th>Tareekh</th><th>Haziri</th><th>Site</th><th class="num">Rate</th></tr>
+        ${dates.map(d => { const r = s.attMap[d]; return `<tr><td>${esc(formatDMY(d))}</td><td>${label[r.status] || esc(r.status)}</td><td>${esc(r.site || '')}</td><td class="num">${inr(Number(r.rate) || s.rate)}</td></tr>`; }).join('') || '<tr><td colspan="4">Koi haziri nahi</td></tr>'}
+        </table>
+        <h2>Payment / Advance</h2>
+        <table><tr><th>Tareekh</th><th>Note</th><th class="num">Amount</th></tr>
+        ${pays.map(p => `<tr><td>${esc(formatDMY(p.date))}</td><td>${esc(p.note)}</td><td class="num">${inr(p.amount)}</td></tr>`).join('') || '<tr><td colspan="3">Koi payment nahi</td></tr>'}
+        </table>
+        <div style="margin-top:30px;display:flex;justify-content:space-between;font-size:12px"><span>Thekedar ke sign: __________</span><span>Worker ke sign: __________</span></div>`);
+    }
+
+    function printMonthReport() {
+      if (!requirePro('PDF report')) return;
+      const ym = document.getElementById('chartMonthSelect').value || currentMonth();
+      const rows = STAFF_LIST.map(s => ({ s, ...monthStats(s, ym) })).filter(x => x.days || x.paid || x.s.activeStatus !== 'INACTIVE');
+      const sr = siteReport(ym);
+      const exps = EXPENSES.filter(e => String(e.date).startsWith(ym)).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      const tEarn = rows.reduce((t, x) => t + x.earned, 0), tPaid = rows.reduce((t, x) => t + x.paid, 0);
+      printHtml(reportHeader('Mahine ki Labour Report', ym) + `
+        <h2>Workers</h2>
+        <table><tr><th>Naam</th><th class="num">Din</th><th class="num">Kamai</th><th class="num">Payment</th><th class="num">Kul baaki / adv</th></tr>
+        ${rows.map(x => `<tr><td>${esc(x.s.name)}</td><td class="num">${x.days}</td><td class="num">${inr(x.earned)}</td><td class="num">${inr(x.paid)}</td><td class="num">${x.s.balance >= 0 ? inr(x.s.balance) : 'Adv ' + inr(-x.s.balance)}</td></tr>`).join('')}
+        <tr><th>Total</th><th></th><th class="num">${inr(tEarn)}</th><th class="num">${inr(tPaid)}</th><th></th></tr></table>
+        <h2>Site-wise kharcha</h2>
+        <table><tr><th>Site</th><th class="num">Labour din</th><th class="num">Labour</th><th class="num">Material/kharcha</th><th class="num">Total</th></tr>
+        ${sr.rows.map(x => `<tr><td>${esc(x.site)}</td><td class="num">${x.days}</td><td class="num">${inr(x.labour)}</td><td class="num">${inr(x.expense)}</td><td class="num">${inr(x.labour + x.expense)}</td></tr>`).join('') || '<tr><td colspan="5">Koi data nahi</td></tr>'}
+        <tr><th>Total</th><th></th><th class="num">${inr(sr.labour)}</th><th class="num">${inr(sr.expense)}</th><th class="num">${inr(sr.labour + sr.expense)}</th></tr></table>
+        <h2>Kharcha list</h2>
+        <table><tr><th>Tareekh</th><th>Kya</th><th>Site</th><th class="num">Amount</th></tr>
+        ${exps.map(e => `<tr><td>${esc(formatDMY(e.date))}</td><td>${esc(e.category)}${e.note ? ' — ' + esc(e.note) : ''}</td><td>${esc(e.site || '')}</td><td class="num">${inr(e.amount)}</td></tr>`).join('') || '<tr><td colspan="4">Koi kharcha nahi</td></tr>'}
+        </table>`);
+    }
+
+    // ==================== VOICE ENTRY (browser speech-to-text + rules, no AI API) ====================
+    // Chrome's free speech recognition turns Hindi/Hinglish speech into text; the rules below
+    // turn that text into haziri, payments and kharcha. The user checks a preview before saving.
+    let VOICE_ACTIONS = [];
+    let VOICE_REC = null;
+
+    function openVoiceBox() {
+      if (!requirePro('Bol kar entry')) return;
+      closeAllPanels();
+      document.getElementById('voiceText').value = '';
+      parseVoiceText();
+      document.getElementById('voiceBox').classList.remove('hidden');
+    }
+
+    function startVoiceListening() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return showToast('Is browser mein mic se likhna nahi chalta — Chrome use karein, ya neeche likh dein');
+      if (VOICE_REC) { VOICE_REC.stop(); return; }
+      const btn = document.getElementById('voiceMicBtn');
+      const rec = new SR();
+      rec.lang = 'hi-IN';
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.maxAlternatives = 1;
+      rec.onresult = e => {
+        let t = '';
+        for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+        document.getElementById('voiceText').value = t;
+        parseVoiceText();
+      };
+      rec.onerror = e => {
+        const m = { 'not-allowed': 'Mic ki permission dein (browser settings)', 'network': 'Bolne ke liye internet chahiye', 'no-speech': 'Kuch suna nahi — dobara bolein' };
+        showToast('🎤 ' + (m[e.error] || 'Samajh nahi aaya, dobara bolein'));
+      };
+      rec.onend = () => { VOICE_REC = null; btn.innerText = '🎙️ Dabakar Bolein'; btn.classList.remove('bg-rose-600'); };
+      VOICE_REC = rec;
+      btn.innerText = '🔴 Sun raha hoon... (rokne ke liye dabayein)';
+      btn.classList.add('bg-rose-600');
+      try { rec.start(); } catch (e) { VOICE_REC = null; showToast('Mic start nahi hua'); }
+    }
+
+    // --- Devanagari → rough Latin, so "राजू" can match a worker saved as "Raju" ---
+    const DV_VOWELS = { 'अ': 'a', 'आ': 'aa', 'इ': 'i', 'ई': 'ee', 'उ': 'u', 'ऊ': 'oo', 'ऋ': 'ri', 'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'ऑ': 'o' };
+    const DV_MATRAS = { 'ा': 'aa', 'ि': 'i', 'ी': 'ee', 'ु': 'u', 'ू': 'oo', 'ृ': 'ri', 'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ॉ': 'o' };
+    const DV_CONS = {
+      'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'n', 'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ञ': 'n',
+      'ट': 't', 'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n', 'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n',
+      'प': 'p', 'फ': 'ph', 'ब': 'b', 'भ': 'bh', 'म': 'm', 'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v',
+      'श': 'sh', 'ष': 'sh', 'स': 's', 'ह': 'h',
+      'क\u093C': 'q', 'ख\u093C': 'kh', 'ग\u093C': 'g', 'ज\u093C': 'z', 'ड\u093C': 'r', 'ढ\u093C': 'rh', 'फ\u093C': 'f'
+    };
+    const DV_DIGITS = '०१२३४५६७८९';
+
+    function translit(str) {
+      const ch = [...String(str).normalize('NFD')];
+      let out = '';
+      for (let i = 0; i < ch.length; i++) {
+        let c = ch[i];
+        if (ch[i + 1] === '\u093C') { c += '\u093C'; i++; } // nukta
+        if (DV_CONS[c] !== undefined) {
+          out += DV_CONS[c];
+          const n = ch[i + 1];
+          if (n === '\u094D') i++;                          // halant: no vowel
+          else if (DV_MATRAS[n] !== undefined) { out += DV_MATRAS[n]; i++; }
+          else out += 'a';
+        } else if (DV_VOWELS[c] !== undefined) out += DV_VOWELS[c];
+        else if (DV_MATRAS[c] !== undefined) out += DV_MATRAS[c];
+        else if (c === 'ं' || c === 'ँ') out += 'n';
+        else if (c === 'ः') out += 'h';
+        else if (DV_DIGITS.includes(c)) out += DV_DIGITS.indexOf(c);
+        else out += c;
+      }
+      return out;
+    }
+
+    // Consonant skeleton: "Raju", "राजू", "Rajoo" → "rj".
+    function skel(word) {
+      let s = translit(word).toLowerCase().replace(/[^a-z]/g, '');
+      s = s.replace(/chh/g, 'c').replace(/ch/g, 'c').replace(/sh/g, 's').replace(/ph/g, 'f').replace(/kh/g, 'k')
+        .replace(/gh/g, 'g').replace(/jh/g, 'j').replace(/th/g, 't').replace(/dh/g, 'd').replace(/bh/g, 'b')
+        .replace(/w/g, 'v').replace(/z/g, 'j').replace(/q/g, 'k').replace(/x/g, 'ks');
+      const startsVowel = /^[aeiou]/.test(s);
+      s = s.replace(/[aeiou]/g, '').replace(/(.)\1+/g, '$1');
+      return (startsVowel ? 'a' : '') + s;
+    }
+
+    function lev(a, b) {
+      const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+      for (let j = 1; j <= b.length; j++) d[0][j] = j;
+      for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+      return d[a.length][b.length];
+    }
+
+    function nameScore(tokSkel, nameSkel) {
+      if (!tokSkel || !nameSkel) return 0;
+      if (tokSkel === nameSkel) return 2;
+      if (Math.min(tokSkel.length, nameSkel.length) >= 3 && lev(tokSkel, nameSkel) <= 1) return 1;
+      return 0;
+    }
+
+    const kw = list => new Set(list.map(w => w.normalize('NFC').toLowerCase()));
+    const KW = {
+      absent: kw(['absent', 'abcent', 'gayab', 'chutti', 'chhutti', 'leave', 'a', 'एब्सेंट', 'अब्सेंट', 'एबसेंट', 'गायब', 'छुट्टी', 'छुट्टी', 'अनुपस्थित', 'गैरहाजिर', 'गैरहाज़िर']),
+      half: kw(['half', 'haf', 'aadha', 'adha', 'aadhe', 'adhe', 'aadhi', 'हाफ', 'हाफ़', 'आधा', 'आधे', 'आधी']),
+      present: kw(['present', 'prasent', 'p', 'haazir', 'hazir', 'haajir', 'hajir', 'aaya', 'aya', 'aaye', 'aye', 'aayi', 'full', 'प्रेजेंट', 'प्रेसेंट', 'प्रजेंट', 'हाजिर', 'हाज़िर', 'आया', 'आए', 'आये', 'आई', 'फुल', 'पूरा', 'उपस्थित']),
+      notWord: kw(['nahi', 'nahin', 'nai', 'नहीं', 'नही', 'ना']),
+      came: kw(['aaya', 'aya', 'aaye', 'aye', 'aayi', 'आया', 'आए', 'आये', 'आई']),
+      expense: kw(['kharcha', 'kharch', 'kharche', 'expense', 'खर्चा', 'खर्च', 'खर्चे']),
+      all: kw(['sab', 'sabhi', 'sabko', 'saare', 'sare', 'all', 'everyone', 'सब', 'सभी', 'सबको', 'सारे', 'सबकी', 'सबका']),
+      advance: kw(['advance', 'adv', 'एडवांस', 'एडवान्स', 'udhaar', 'udhar', 'उधार']),
+      khuraki: kw(['khuraki', 'khoraki', 'खुराकी', 'खोराकी', 'kharchi', 'खर्ची']),
+      days: kw(['din', 'day', 'days', 'दिन']),
+      filler: kw(['ko', 'ka', 'ki', 'ke', 'ne', 'se', 'ji', 'bhai', 'aaj', 'kal', 'rupaye', 'rupay', 'rupees', 'rs', 'diya', 'diye', 'de', 'do', 'dena', 'paid', 'pay', 'payment',
+        'mistri', 'helper', 'kaam', 'par', 'hai', 'ho', 'gaya', 'gayi', 'tha', 'the', 'aur', 'or', 'bhi', 'wala', 'wale', 'day', 'ka',
+        'को', 'का', 'की', 'के', 'ने', 'से', 'जी', 'भाई', 'आज', 'कल', 'रुपये', 'रुपए', 'रूपये', 'रुपया', 'दिया', 'दिए', 'दिये', 'दे', 'दो', 'देना', 'पेमेंट',
+        'मिस्त्री', 'मिस्त्री', 'हेल्पर', 'काम', 'पर', 'है', 'हो', 'गया', 'गई', 'था', 'थे', 'और', 'भी', 'वाला', 'वाले'])
+    };
+    const NUM_WORDS = { 'ek': 1, 'एक': 1, 'do': 2, 'दो': 2, 'teen': 3, 'तीन': 3, 'char': 4, 'chaar': 4, 'चार': 4, 'paanch': 5, 'panch': 5, 'पांच': 5, 'पाँच': 5,
+      'chhe': 6, 'chah': 6, 'छह': 6, 'छः': 6, 'saat': 7, 'सात': 7, 'aath': 8, 'आठ': 8, 'nau': 9, 'नौ': 9, 'das': 10, 'दस': 10, 'bees': 20, 'बीस': 20,
+      'pachaas': 50, 'pachas': 50, 'पचास': 50, 'dedh': 1.5, 'डेढ़': 1.5, 'डेढ': 1.5, 'dhai': 2.5, 'ढाई': 2.5 };
+    const NUM_MULT = { 'sau': 100, 'सौ': 100, 'hundred': 100, 'hazaar': 1000, 'hazar': 1000, 'hajar': 1000, 'हजार': 1000, 'हज़ार': 1000, 'thousand': 1000 };
+    const nfc = w => w.normalize('NFC').toLowerCase();
+    const NUMW = Object.fromEntries(Object.entries(NUM_WORDS).map(([k, v]) => [nfc(k), v]));
+    const MULTW = Object.fromEntries(Object.entries(NUM_MULT).map(([k, v]) => [nfc(k), v]));
+
+    function digitValue(tok) {
+      const t = [...tok].map(c => DV_DIGITS.includes(c) ? String(DV_DIGITS.indexOf(c)) : c).join('').replace(/^₹/, '');
+      const m = t.match(/^(\d[\d,]*(?:\.\d+)?)/);
+      return m ? Number(m[1].replace(/,/g, '')) : null;
+    }
+
+    // Reads an amount like "500", "₹1,500", "5 सौ", "पांच सौ", "2 हजार 5 सौ". Ignores "2 din".
+    // Number words alone ("do" also means "give") only count before सौ/हजार.
+    function parseAmount(norm) {
+      let total = 0, cur = 0, found = false;
+      for (let i = 0; i < norm.length; i++) {
+        const t = norm[i], next = norm[i + 1];
+        const dv = digitValue(t);
+        if (dv !== null) {
+          if (next && KW.days.has(next)) { i++; continue; }
+          cur += dv; found = true; continue;
+        }
+        if (NUMW[t] !== undefined && next && MULTW[next] !== undefined) { cur += NUMW[t]; continue; }
+        if (MULTW[t] !== undefined && (cur || found)) { total += (cur || 1) * MULTW[t]; cur = 0; found = true; continue; }
+      }
+      return found ? Math.round(total + cur) : 0;
+    }
+
+    function isNumberToken(t) {
+      return digitValue(t) !== null || NUMW[t] !== undefined || MULTW[t] !== undefined;
+    }
+
+    // Finds workers named in the clause. Returns { workers, ambiguous }.
+    function findWorkers(tokens, norm) {
+      const cand = tokens.map((t, i) => (isNumberToken(norm[i]) || norm[i].length < 2 || Object.values(KW).some(set => set.has(norm[i]))) ? '' : skel(t));
+      const byToken = {};
+      STAFF_LIST.filter(s => s.activeStatus !== 'INACTIVE').forEach(s => {
+        const parts = String(s.name).trim().split(/\s+/).map(skel);
+        cand.forEach((ts, i) => {
+          const sc = nameScore(ts, parts[0]);
+          if (!sc) return;
+          const bonus = parts[1] && cand[i + 1] && nameScore(cand[i + 1], parts[1]) ? 2 : 0;
+          (byToken[i] = byToken[i] || []).push({ s, score: sc + bonus });
+        });
+      });
+      const workers = [], ambiguous = [];
+      Object.values(byToken).forEach(list => {
+        const best = Math.max(...list.map(x => x.score));
+        const top = list.filter(x => x.score === best);
+        if (top.length === 1) { if (!workers.includes(top[0].s)) workers.push(top[0].s); }
+        else ambiguous.push(top.map(x => x.s.name).join(' / '));
+      });
+      return { workers, ambiguous };
+    }
+
+    function guessCategory(text) {
+      const t = (text + ' ' + translit(text)).toLowerCase();
+      if (/cement|siment|सीमेंट|sariya|सरिया|rod|balu|बालू|ret|रेत|eet|ईंट|int|gitti|गिट्टी|pipe|पाइप|tile|टाइल|paint|पेंट|wire|तार|maal|माल/.test(t)) return 'Material';
+      if (/bhada|भाड़ा|भाडा|auto|ऑटो|truck|ट्रक|tempo|टेम्पो|gaadi|गाड़ी|tractor|ट्रैक्टर|petrol|पेट्रोल|diesel|डीजल|किराया|kiraya/.test(t)) return 'Bhada';
+      if (/chai|चाय|nashta|नाश्ता|khana|खाना|samosa|समोसा|paani|पानी/.test(t)) return 'Chai-Nashta';
+      if (/tool|औज़ार|औजार|auzaar|drill|ड्रिल|machine|मशीन|blade|ब्लेड/.test(t)) return 'Tools';
+      return 'Other';
+    }
+
+    // Turns the text into a list of actions: att / pay / exp / unknown.
+    function parseVoiceCommands(text) {
+      // Split on "aur"/"phir", danda, and commas/dots — but not inside numbers like 1,500.
+      const clauses = String(text).split(/\s+(?:aur|और|phir|फिर|tatha|तथा)\s+|(?<!\d)[,.]|[,.](?!\d)|[;।\n]+/).map(c => (c || '').trim()).filter(Boolean);
+      const actions = [];
+      let carry = [];
+      clauses.forEach(clause => {
+        const tokens = clause.split(/\s+/).map(t => t.replace(/[!?"'“”()]/g, '')).filter(Boolean);
+        const norm = tokens.map(nfc);
+        const has = set => norm.some(t => set.has(t));
+        const amount = parseAmount(norm);
+        const { workers, ambiguous } = findWorkers(tokens, norm);
+        ambiguous.forEach(a => actions.push({ type: 'unknown', text: `❓ "${a}" — ek se zyada worker, poora naam bolein` }));
+
+        let status = null;
+        if (has(KW.absent) || (has(KW.notWord) && has(KW.came))) status = 'A';
+        else if (has(KW.half)) status = 'H';
+        else if (has(KW.present)) status = 'P';
+
+        if (has(KW.expense) && amount) {
+          const note = tokens.filter((t, i) => !isNumberToken(norm[i]) && !KW.expense.has(norm[i]) && !KW.filler.has(norm[i])).join(' ');
+          actions.push({ type: 'exp', amount, note, category: guessCategory(clause) });
+          return;
+        }
+        const targets = [...carry, ...workers];
+        if (amount && targets.length) {
+          const note = has(KW.advance) ? 'Advance' : has(KW.khuraki) ? 'Khuraki' : 'Cash';
+          targets.forEach(s => actions.push({ type: 'pay', s, amount, note: note + ' (🎤)' }));
+          carry = [];
+          return;
+        }
+        if (status && (targets.length || has(KW.all))) {
+          const list = targets.length ? targets : STAFF_LIST.filter(s => s.activeStatus !== 'INACTIVE');
+          list.forEach(s => actions.push({ type: 'att', s, status }));
+          carry = [];
+          return;
+        }
+        if (workers.length && !amount && !status) { carry.push(...workers); return; }
+        if (!ambiguous.length) actions.push({ type: 'unknown', text: `❓ Samajh nahi aaya: "${clause}"` });
+      });
+      carry.forEach(s => actions.push({ type: 'unknown', text: `❓ ${s.name} — kya karna hai? (present / 500 diya...)` }));
+      return actions;
+    }
+
+    function parseVoiceText() {
+      const text = document.getElementById('voiceText').value.trim();
+      const date = document.getElementById('attDate').value;
+      const locked = freeLockedIds();
+      VOICE_ACTIONS = text ? parseVoiceCommands(text) : [];
+      VOICE_ACTIONS.forEach(a => {
+        if (a.s && locked.has(a.s.id)) a.skip = '🔒 Free plan limit';
+        else if (a.type === 'att' && isDateLocked(a.s, date)) a.skip = '🔒 Hisab band';
+      });
+      const label = { P: '✅ Present', H: '½ Half day', A: '❌ Absent' };
+      document.getElementById('voicePreview').innerHTML = VOICE_ACTIONS.map(a => {
+        let t = '';
+        if (a.type === 'att') t = `${label[a.status]} — <b>${esc(a.s.name)}</b>`;
+        else if (a.type === 'pay') t = `💸 <b>${esc(a.s.name)}</b> ko ${inr(a.amount)} (${esc(a.note)})`;
+        else if (a.type === 'exp') t = `💰 Kharcha ${inr(a.amount)} — ${esc(a.category)}${a.note ? ': ' + esc(a.note) : ''}${IS_PRO ? '' : ' (Pro)'}`;
+        else t = esc(a.text);
+        const cls = a.type === 'unknown' || a.skip ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-white border-indigo-200 text-slate-800';
+        return `<div class="text-xs border rounded-lg p-2 ${cls}">${t}${a.skip ? ` <span class="text-[10px] font-bold">${esc(a.skip)}</span>` : ''}</div>`;
+      }).join('') + (VOICE_ACTIONS.length ? `<div class="text-[10px] text-indigo-700">Tareekh: ${esc(formatDMY(date))} • Site: ${esc(document.getElementById('attSite').value.trim() || '—')}</div>` : '');
+      const doable = VOICE_ACTIONS.some(a => a.type !== 'unknown' && !a.skip);
+      document.getElementById('voiceApplyBtn').classList.toggle('hidden', !doable);
+    }
+
+    async function applyVoiceActions() {
+      const date = document.getElementById('attDate').value;
+      if (!date) return showToast('⚠️ Upar haziri date chunein');
+      const btn = document.getElementById('voiceApplyBtn');
+      btn.disabled = true;
+      let att = 0, pay = 0, exp = 0, failed = 0;
+      for (const a of VOICE_ACTIONS) {
+        if (a.type === 'unknown' || a.skip) continue;
+        try {
+          if (a.type === 'att') { if (toggleAttendanceLocal(a.s.id, a.status, true)) att++; }
+          else if (a.type === 'pay') { await addPayment(a.s.id, date, a.amount, a.note); pay++; }
+          else if (a.type === 'exp') {
+            if (!IS_PRO) continue;
+            await addExpense({ date, amount: a.amount, category: a.category, note: a.note, site: document.getElementById('attSite').value.trim() });
+            exp++;
+          }
+        } catch (e) {
+          console.error('Voice action failed', a, e);
+          failed++;
+        }
+      }
+      btn.disabled = false;
+      if (att) await saveBatchAttendance();
+      closeAllPanels();
+      renderStaffCards();
+      const parts = [att && `${att} haziri`, pay && `${pay} payment`, exp && `${exp} kharcha`].filter(Boolean);
+      showToast(failed ? `⚠️ ${failed} entry save nahi hui` : `✅ Saved: ${parts.join(', ') || 'kuch nahi'}`);
     }
 
     // ==================== REGISTER OFFLINE SERVICE WORKER ====================

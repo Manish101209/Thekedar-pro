@@ -1,0 +1,10 @@
+node_modules/
+functions/node_modules/
+.firebase/
+*.log
+.env
+.env.*
+
+# Local emulator secrets (dummy values)
+.secret.local
+functions/.secret.local
