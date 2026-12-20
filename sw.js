@@ -1,4 +1,4 @@
-const CACHE_NAME = 'thekedar-khata-v3';
+const CACHE_NAME = 'thekedar-khata-v4';
 const ASSETS = [
   '/Thekedar-pro/',
   '/Thekedar-pro/index.html',

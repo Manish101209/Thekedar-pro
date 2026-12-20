@@ -25,9 +25,11 @@ const RAZORPAY_KEY_ID = 'rzp_live_U7vBLuCjEvjPiY'; // public key id (same as in 
 const RAZORPAY_KEY_SECRET = defineSecret('RAZORPAY_KEY_SECRET');
 const RAZORPAY_WEBHOOK_SECRET = defineSecret('RAZORPAY_WEBHOOK_SECRET');
 
+const TRIAL_DAYS = 30; // keep in sync with index.html and firestore.rules
+
 // Prices are decided here, on the server — never trust the browser.
 const PLANS = {
-  monthly: { amount: 149 * 100, days: 30, label: 'pro_149' },
+  monthly: { amount: 99 * 100, days: 30, label: 'pro_99' },
   yearly: { amount: 799 * 100, days: 365, label: 'pro_799' },
 };
 
@@ -56,13 +58,13 @@ function safeEqualHex(expected, given) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-// Current plan end in ms. New trials store only createdAt (server time) → createdAt + 7 days.
+// Current plan end in ms. New trials store only createdAt (server time) → createdAt + 30 days.
 function planExpiry(data) {
   if (!data) return 0;
   if (Number(data.validUntil)) return Number(data.validUntil);
   const c = data.createdAt;
   const created = c && typeof c.toMillis === 'function' ? c.toMillis() : Number(c) || 0;
-  return data.plan === 'trial' && created ? created + 7 * 86400000 : 0;
+  return data.plan === 'trial' && created ? created + TRIAL_DAYS * 86400000 : 0;
 }
 
 // Checks the payment with Razorpay (captures it if only authorized) and extends the
@@ -183,3 +185,109 @@ exports.razorpayWebhook = onRequest(
     }
   }
 );
+
+// ==================== MOBILE NUMBER LOGIN (free, no SMS) ====================
+// Every account is a real Gmail + password. phoneIndex/{10 digits} = { uid, email } lets
+// people log in with their mobile number instead. Nobody can read that index from the app;
+// only these functions use it, so a number never reveals someone's Gmail.
+
+const ADMIN_EMAIL = 'officialmanish730@gmail.com';
+const WEB_API_KEY = 'AIzaSyCPuuyezUGDdRHY7VVESU_hcbJyH3iq2zs'; // public web key (same as index.html)
+
+function normalizePhone(raw) {
+  let d = String(raw || '').replace(/\D/g, '');
+  if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+  if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  return /^[6-9]\d{9}$/.test(d) ? d : null;
+}
+
+async function phoneLookup(digits) {
+  const snap = await db.collection('phoneIndex').doc(digits).get();
+  return snap.exists ? snap.data() : null;
+}
+
+// Firebase Auth REST API (talks to the emulator when running locally).
+async function identityToolkit(method, body) {
+  const host = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+  const base = host ? `http://${host}/identitytoolkit.googleapis.com` : 'https://identitytoolkit.googleapis.com';
+  const res = await fetch(`${base}/v1/accounts:${method}?key=${WEB_API_KEY}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => ({}));
+  return { ok: res.ok, json };
+}
+
+function maskEmail(email) {
+  const [user, domain] = String(email).split('@');
+  return `${user.slice(0, 2)}${'*'.repeat(Math.max(3, user.length - 2))}@${domain}`;
+}
+
+// Number + password → the account's Gmail, only if the password is right.
+// The app then signs in normally with that Gmail and password.
+exports.phoneLogin = onCall(async (request) => {
+  const digits = normalizePhone(request.data && request.data.phone);
+  const password = String((request.data && request.data.password) || '');
+  if (!digits || password.length < 6) throw new HttpsError('invalid-argument', 'Number ya password galat hai.');
+  const entry = await phoneLookup(digits);
+  if (!entry) throw new HttpsError('not-found', 'Is number se koi account nahi mila.');
+  const { ok, json } = await identityToolkit('signInWithPassword', { email: entry.email, password, returnSecureToken: false });
+  if (!ok) {
+    const code = (json.error && json.error.message) || '';
+    if (code.startsWith('TOO_MANY_ATTEMPTS')) throw new HttpsError('resource-exhausted', 'Bahut baar galat koshish.');
+    throw new HttpsError('permission-denied', 'Number ya password galat hai.');
+  }
+  return { email: entry.email };
+});
+
+// Forgot password by number: Firebase emails a reset link to the account's Gmail (free).
+exports.phoneResetPassword = onCall(async (request) => {
+  const digits = normalizePhone(request.data && request.data.phone);
+  if (!digits) throw new HttpsError('invalid-argument', 'Sahi mobile number dalein.');
+  const entry = await phoneLookup(digits);
+  if (!entry) throw new HttpsError('not-found', 'Is number se koi account nahi mila.');
+  const { ok } = await identityToolkit('sendOobCode', { requestType: 'PASSWORD_RESET', email: entry.email });
+  if (!ok) throw new HttpsError('unavailable', 'Email nahi gaya, thodi der baad try karein.');
+  return { hint: maskEmail(entry.email) };
+});
+
+// Contractor (with an active plan) adds a munshi by mobile number.
+exports.addMunshiByPhone = onCall(async (request) => {
+  const uid = request.auth && request.auth.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Login karein.');
+  const owner = await db.collection('contractors').doc(uid).get();
+  if (!owner.exists || planExpiry(owner.data()) < Date.now()) {
+    throw new HttpsError('failed-precondition', 'Munshi login Pro plan mein hai.');
+  }
+  const digits = normalizePhone(request.data && request.data.phone);
+  if (!digits) throw new HttpsError('invalid-argument', 'Sahi mobile number dalein.');
+  const entry = await phoneLookup(digits);
+  if (!entry) throw new HttpsError('not-found', 'Is number se account nahi bana. Munshi pehle app mein "Create New Account" kare.');
+  if (entry.uid === uid) throw new HttpsError('invalid-argument', 'Apna number munshi nahi ban sakta.');
+  const ref = db.collection('munshiIndex').doc(entry.email.toLowerCase());
+  await db.runTransaction(async (t) => {
+    const cur = await t.get(ref);
+    if (cur.exists && cur.data().ownerUid !== uid) throw new HttpsError('already-exists', 'Yeh number pehle se kisi aur ka munshi hai.');
+    t.set(ref, { ownerUid: uid, company: owner.data().company || '', addedAt: Date.now(), phone: digits });
+  });
+  return { ok: true };
+});
+
+// Last resort when someone has lost their Gmail too: the admin checks identity and sets a new password.
+exports.adminResetPassword = onCall(async (request) => {
+  const token = request.auth && request.auth.token;
+  if (!token || token.email !== ADMIN_EMAIL || token.email_verified !== true) {
+    throw new HttpsError('permission-denied', 'Admin only.');
+  }
+  const digits = normalizePhone(request.data && request.data.phone);
+  const password = String((request.data && request.data.password) || '');
+  if (!digits) throw new HttpsError('invalid-argument', 'Enter a 10-digit mobile number.');
+  if (password.length < 6) throw new HttpsError('invalid-argument', 'Password must be at least 6 characters.');
+  const entry = await phoneLookup(digits);
+  if (!entry) throw new HttpsError('not-found', 'No account with this mobile number.');
+  await admin.auth().updateUser(entry.uid, { password });
+  await admin.auth().revokeRefreshTokens(entry.uid); // sign out other phones
+  console.log('Admin reset password for', entry.uid);
+  return { ok: true };
+});
